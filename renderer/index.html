@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <title>Srot — স্রোত</title>
+  <link rel="stylesheet" href="../node_modules/@fontsource/hind-siliguri/400.css">
+  <link rel="stylesheet" href="../node_modules/@fontsource/hind-siliguri/500.css">
+  <link rel="stylesheet" href="../node_modules/@fontsource/hind-siliguri/600.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+      <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M17 14l4 3-4 3z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+      <symbol id="i-all" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
+      <symbol id="i-active" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+      <symbol id="i-unfinished" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-finished" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+      <symbol id="i-document" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+      <symbol id="i-program" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18M8 21h8M12 18v3"/></symbol>
+      <symbol id="i-compressed" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M12 4v2M12 8v2M12 12v2M10.5 16h3v2.5h-3z"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></symbol>
+      <symbol id="i-other" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.5 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.5-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app" id="app">
+    <header class="toolbar">
+      <div class="brand">
+        <img src="../build/icon.png" alt="" class="brand-logo">
+        <div class="brand-text"><strong data-t="appName"></strong><span data-t="tagline"></span></div>
+      </div>
+      <div class="tools">
+        <button class="tool primary" id="btn-add"><svg><use href="#i-plus"/></svg><span data-t="addUrl"></span></button>
+        <span class="sep"></span>
+        <button class="tool" id="btn-resume"><svg><use href="#i-play"/></svg><span data-t="resume"></span></button>
+        <button class="tool" id="btn-pause"><svg><use href="#i-pause"/></svg><span data-t="pause"></span></button>
+        <button class="tool" id="btn-pauseall"><svg><use href="#i-stop"/></svg><span data-t="pauseAll"></span></button>
+        <button class="tool" id="btn-remove"><svg><use href="#i-trash"/></svg><span data-t="remove"></span></button>
+        <span class="sep"></span>
+        <button class="tool" id="btn-queue"><svg><use href="#i-queue"/></svg><span data-t="startQueue"></span></button>
+        <button class="tool" id="btn-schedule"><svg><use href="#i-clock"/></svg><span data-t="scheduler"></span></button>
+        <button class="tool" id="btn-settings"><svg><use href="#i-gear"/></svg><span data-t="settings"></span></button>
+      </div>
+      <div class="toolbar-right">
+        <label class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" data-tp="search"></label>
+        <button class="icon-btn" id="btn-lang" title="বাংলা / English"><svg><use href="#i-globe"/></svg><span id="lang-label">EN</span></button>
+        <button class="icon-btn" id="btn-theme" title="Theme"><svg><use href="#i-moon"/></svg></button>
+      </div>
+    </header>
+
+    <div class="body">
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="list-wrap" id="list-wrap">
+        <div class="list-head" id="list-head"></div>
+        <div class="list" id="list" tabindex="0"></div>
+        <div class="empty" id="empty" hidden>
+          <div class="empty-art"><svg><use href="#i-all"/></svg></div>
+          <h2 data-t="emptyTitle"></h2>
+          <p data-t="emptyBody"></p>
+          <button class="btn primary" id="empty-add"><svg><use href="#i-plus"/></svg><span data-t="addUrl"></span></button>
+        </div>
+        <div class="drop-overlay" id="drop" hidden><div><svg><use href="#i-link"/></svg><span data-t="dropHint"></span></div></div>
+      </main>
+    </div>
+
+    <section class="details" id="details" hidden></section>
+
+    <footer class="statusbar" id="statusbar"></footer>
+  </div>
+
+  <!-- Add URL dialog -->
+  <div class="modal-back" id="add-modal" hidden>
+    <form class="modal" id="add-form" autocomplete="off">
+      <div class="modal-head">
+        <h3 data-t="addTitle"></h3>
+        <button type="button" class="icon-btn close" data-close><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <div class="notice" id="add-source" hidden></div>
+        <label class="field"><span data-t="urlLabel"></span>
+          <div class="input-icon"><svg><use href="#i-link"/></svg><input id="add-url" type="url" required data-tp="urlPh"></div>
+        </label>
+        <div class="probe-card" id="probe-card" hidden>
+          <div class="probe-icon" id="probe-icon"></div>
+          <div class="probe-info">
+            <div class="probe-meta" id="probe-meta"></div>
+            <div class="probe-resume" id="probe-resume"></div>
+          </div>
+        </div>
+        <label class="field"><span data-t="fileName"></span><input id="add-name" required></label>
+        <label class="field"><span data-t="folder"></span>
+          <div class="hrow"><input id="add-dir" required><button type="button" class="btn" id="add-browse"><svg><use href="#i-folder"/></svg><span data-t="browse"></span></button></div>
+        </label>
+        <label class="field inline"><span data-t="connPerFile"></span>
+          <div class="range-row"><input type="range" id="add-conn" min="1" max="32"><output id="add-conn-out"></output></div>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" data-close data-t="cancel"></button>
+        <button type="button" class="btn" id="add-later" data-t="later"></button>
+        <button type="submit" class="btn primary" id="add-now"><svg><use href="#i-all"/></svg><span data-t="startNow"></span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Settings dialog -->
+  <div class="modal-back" id="settings-modal" hidden>
+    <div class="modal wide">
+      <div class="modal-head">
+        <h3 data-t="settings"></h3>
+        <button type="button" class="icon-btn close" data-close><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="settings">
+        <nav class="settings-nav" id="settings-nav"></nav>
+        <div class="settings-panes" id="settings-panes"></div>
+      </div>
+      <div class="modal-foot">
+        <span class="saved-msg" id="saved-msg"></span>
+        <button type="button" class="btn ghost" data-close data-t="close"></button>
+        <button type="button" class="btn primary" id="settings-save" data-t="save"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctx" id="ctx" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

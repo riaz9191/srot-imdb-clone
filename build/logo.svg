@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16a58f"/>
+      <stop offset="1" stop-color="#0a5c52"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".22"/>
+      <stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#shine)"/>
+  <!-- arrow -->
+  <path d="M256 96 V268" stroke="#fff" stroke-width="44" stroke-linecap="round" fill="none"/>
+  <path d="M176 196 L256 276 L336 196" stroke="#fff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- stream waves -->
+  <path d="M112 352 C 160 318, 208 318, 256 352 S 352 386, 400 352" stroke="#fff" stroke-width="30" stroke-linecap="round" fill="none"/>
+  <path d="M112 416 C 160 382, 208 382, 256 416 S 352 450, 400 416" stroke="#bff3e8" stroke-width="30" stroke-linecap="round" fill="none" opacity=".85"/>
+</svg>

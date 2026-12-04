@@ -1,0 +1,74 @@
+{
+  "name": "srot",
+  "productName": "Srot",
+  "version": "1.0.0",
+  "description": "স্রোত — বাংলা ডাউনলোড ম্যানেজার। Free, fast, multi-connection download manager with a Bangla interface.",
+  "main": "main.js",
+  "author": "Srot",
+  "license": "MIT",
+  "homepage": "https://github.com/riaz9191/srot",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/riaz9191/srot.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "shots": "SROT_DEMO=1 SROT_SHOTS=docs/screenshots electron .",
+    "icons": "SROT_ICONS=1 electron .",
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "io.github.srot",
+    "productName": "Srot",
+    "copyright": "MIT License",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "engine/**",
+      "renderer/**",
+      "build/icon.png",
+      "build/tray.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Srot",
+      "artifactName": "Srot-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Srot-Portable.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "target": "dmg"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@fontsource/hind-siliguri": "^5.3.0"
+  }
+}
