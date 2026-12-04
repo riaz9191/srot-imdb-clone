@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test test/engine.test.js",
     "shots": "SROT_DEMO=1 SROT_SHOTS=docs/screenshots electron .",
     "icons": "SROT_ICONS=1 electron .",
     "dist:win": "electron-builder --win nsis portable --x64 --publish never"
