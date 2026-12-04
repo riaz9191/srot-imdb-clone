@@ -123,11 +123,25 @@ function createTray() {
 
 // ---------- clipboard ----------
 let lastClip = '';
+let clipboardWarningShown = false;
+function readClipboardText() {
+  const text = clipboard.readText();
+  if (typeof text !== 'string') {
+    if (!clipboardWarningShown) console.warn('Clipboard returned a non-text value; skipping clipboard check.');
+    clipboardWarningShown = true;
+    return null;
+  }
+  clipboardWarningShown = false;
+  return text;
+}
+
 function watchClipboard() {
-  lastClip = clipboard.readText();
+  lastClip = readClipboardText() ?? '';
   setInterval(() => {
     if (!settings.clipboard) return;
-    const t = clipboard.readText().trim();
+    const text = readClipboardText();
+    if (text === null) return;
+    const t = text.trim();
     if (!t || t === lastClip) return;
     lastClip = t;
     if (!t.includes('\n') && looksDownloadable(t)) send('clipboard-url', { url: t });
