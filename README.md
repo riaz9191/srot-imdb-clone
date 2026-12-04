@@ -15,6 +15,9 @@ A free, open-source download manager for Windows with a Bangla interface.
 ## বৈশিষ্ট্য / Features
 
 - **একাধিক সংযোগ** — each file is split across up to 32 connections (8 by default); finished connections take over half of the largest remaining range, so all stay busy to the end.
+- **BDIX সার্ভার** — `http://` and `ftp://` both work with multiple connections and resume (FTP uses REST offsets).
+- **ফোল্ডার ডাউনলোড** — paste a server folder link (Apache/nginx/h5ai index page or FTP folder), optionally include subfolders, filter by name/type, and queue the files you tick. Keeps the subfolder structure.
+- **সার্টিফিকেট ত্রুটি** — optional switch to accept self-signed/expired HTTPS certificates (some BDIX servers need it).
 - **থামান ও আবার চালু করুন** — pause/resume, survives app restarts and dropped connections (8 retries per connection).
 - **ব্রাউজার এক্সটেনশন** — Chrome/Edge extension catches downloads, adds a right-click menu, and lists video/audio files found on a page.
 - **ক্লিপবোর্ড** — copy a download link and Srot offers to download it. Drag & drop links onto the window.

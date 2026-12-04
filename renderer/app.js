@@ -276,6 +276,7 @@ async function removeSelected(withFile = false) {
   S.selected.clear();
 }
 $('#btn-add').onclick = () => openAdd();
+$('#btn-folder').onclick = () => openFolder();
 $('#empty-add').onclick = () => openAdd();
 $('#btn-resume').onclick = () => api.action('resume', [...S.selected]);
 $('#btn-pause').onclick = () => api.action('pause', [...S.selected]);
@@ -331,7 +332,7 @@ document.addEventListener('keydown', (e) => {
   const inField = e.target.closest('input, select, textarea');
   if (e.key === 'Escape') { hideCtx(); closeModals(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); openAdd(); return; }
-  if (inField || !$('#add-modal').hidden || !$('#settings-modal').hidden) return;
+  if (inField || !$('#add-modal').hidden || !$('#settings-modal').hidden || !$('#folder-modal').hidden) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); select(visibleItems().map((d) => d.id)); }
   if (e.key === 'Delete') removeSelected(e.shiftKey);
   if (e.key === 'Enter' && S.selected.size === 1) onRowDouble([...S.selected][0]);
@@ -343,7 +344,7 @@ document.addEventListener('keydown', (e) => {
     if (n) { select([n]); rowEls.get(n)?.scrollIntoView({ block: 'nearest' }); }
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-    navigator.clipboard?.readText?.().then((txt) => { if (/^https?:\/\//.test(txt.trim())) openAdd({ url: txt.trim() }); }).catch(() => {});
+    navigator.clipboard?.readText?.().then((txt) => { if (/^(https?|ftp):\/\//.test(txt.trim())) openAdd({ url: txt.trim() }); }).catch(() => {});
   }
 });
 
@@ -356,7 +357,7 @@ document.addEventListener('dragover', (e) => { if (hasLink(e)) e.preventDefault(
 document.addEventListener('drop', (e) => {
   e.preventDefault(); dragDepth = 0; $('#drop').hidden = true;
   const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n')[0].trim();
-  if (/^https?:\/\//i.test(url)) openAdd({ url });
+  if (/^(https?|ftp):\/\//i.test(url)) { url.endsWith('/') ? openFolder({ url }) : openAdd({ url }); }
 });
 
 // ---------- modals ----------
@@ -404,7 +405,7 @@ function setProbeCard(cat, meta, resumeText, cls) {
 }
 async function runProbe(presetName) {
   const url = $('#add-url').value.trim();
-  if (!/^https?:\/\/\S+$/i.test(url)) { $('#probe-card').hidden = true; return; }
+  if (!/^(https?|ftp):\/\/\S+$/i.test(url)) { $('#probe-card').hidden = true; return; }
   const seq = ++add.probeSeq;
   setProbeCard('other', t('checking'), url, '');
   const r = await api.probe({ url, ...add.extra });
@@ -427,6 +428,92 @@ async function submitAdd(start) {
 }
 $('#add-form').addEventListener('submit', (e) => { e.preventDefault(); submitAdd(true); });
 $('#add-later').onclick = () => submitAdd(false);
+
+
+// Folder download dialog
+const fold = { files: [], chosen: new Set(), seq: 0, root: '' };
+function openFolder(o = {}) {
+  closeModals();
+  Object.assign(fold, { files: [], chosen: new Set(), root: '' });
+  $('#folder-url').value = o.url || '';
+  $('#folder-status').textContent = '';
+  $('#folder-status').className = 'folder-status';
+  $('#folder-filter').value = '';
+  $('#folder-list').replaceChildren();
+  $('#folder-tools').hidden = true;
+  $('#folder-dest').hidden = true;
+  updateFolderCount();
+  $('#folder-modal').hidden = false;
+  setTimeout(() => $('#folder-url').focus(), 30);
+  if (o.url) findFolderFiles();
+}
+async function findFolderFiles() {
+  const url = $('#folder-url').value.trim();
+  if (!/^(https?|ftp):\/\/\S+$/i.test(url)) { $('#folder-url').reportValidity(); return; }
+  const seq = ++fold.seq;
+  const st = $('#folder-status');
+  st.className = 'folder-status';
+  st.textContent = t('listing');
+  $('#folder-find').disabled = true;
+  const r = await api.listFolder({ url, recursive: $('#folder-recursive').checked });
+  $('#folder-find').disabled = false;
+  if (seq !== fold.seq) return;
+  if (!r.ok) { st.className = 'folder-status err'; st.textContent = `${t('listFail')}: ${r.error}`; return; }
+  fold.files = r.files;
+  fold.chosen = new Set(r.files.map((f) => f.url));
+  fold.root = r.root;
+  $('#folder-dir').value = r.dir;
+  st.textContent = r.files.length ? `${num(r.files.length)}${t('filesFound')} ${r.truncated ? t('truncated') : ''}` : t('noFiles');
+  $('#folder-tools').hidden = !r.files.length;
+  $('#folder-dest').hidden = !r.files.length;
+  $('#folder-keep').closest('label').hidden = !r.files.some((f) => f.rel);
+  renderFolderList();
+}
+function folderVisible() {
+  const q = $('#folder-filter').value.trim().toLowerCase();
+  if (!q) return fold.files;
+  const words = q.split(/\s+/);
+  return fold.files.filter((f) => { const hay = `${f.rel}/${f.name} ${t(f.category)}`.toLowerCase(); return words.every((w) => hay.includes(w)); });
+}
+function renderFolderList() {
+  const vis = folderVisible();
+  const rows = vis.slice(0, 1500).map((f) => {
+    const cb = h('input', { type: 'checkbox', checked: fold.chosen.has(f.url), tabindex: -1 });
+    const row = h('label', { class: 'fl-row' }, cb,
+      h('span', { class: 'ficon cat-' + f.category }, icon(f.category)),
+      h('span', { class: 'fl-name', title: f.url }, f.name, f.rel ? h('small', {}, f.rel) : null),
+      h('span', { class: 'fl-size' }, f.size ? fmtSize(f.size) : ''));
+    cb.addEventListener('change', () => { cb.checked ? fold.chosen.add(f.url) : fold.chosen.delete(f.url); updateFolderCount(); });
+    return row;
+  });
+  $('#folder-list').replaceChildren(...rows);
+  $('#folder-all').checked = vis.length > 0 && vis.every((f) => fold.chosen.has(f.url));
+  updateFolderCount();
+}
+function updateFolderCount() {
+  const chosen = fold.files.filter((f) => fold.chosen.has(f.url));
+  const total = chosen.reduce((a, f) => a + (f.size || 0), 0);
+  $('#folder-count').textContent = fold.files.length ? `${num(chosen.length)}${t('filesChosen')}${total ? ' · ' + fmtSize(total) : ''}` : '';
+  $('#folder-now').disabled = $('#folder-later').disabled = !chosen.length;
+}
+$('#folder-find').onclick = findFolderFiles;
+$('#folder-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findFolderFiles(); } });
+$('#folder-recursive').addEventListener('change', () => { if (fold.files.length || $('#folder-url').value) findFolderFiles(); });
+$('#folder-filter').addEventListener('input', renderFolderList);
+$('#folder-all').addEventListener('change', (e) => {
+  for (const f of folderVisible()) e.target.checked ? fold.chosen.add(f.url) : fold.chosen.delete(f.url);
+  renderFolderList();
+});
+$('#folder-browse').onclick = async () => { const d = await api.chooseDir($('#folder-dir').value); if (d) $('#folder-dir').value = d; };
+async function submitFolder(start) {
+  const files = fold.files.filter((f) => fold.chosen.has(f.url));
+  if (!files.length || !$('#folder-dir').value.trim()) return;
+  const r = await api.addMany({ files, dir: $('#folder-dir').value.trim(), keepFolders: $('#folder-keep').checked, start, connections: S.settings.connections });
+  closeModals();
+  toast(`${num(r.added)}${t('addedN')}`);
+}
+$('#folder-form').addEventListener('submit', (e) => { e.preventDefault(); submitFolder(true); });
+$('#folder-later').onclick = () => submitFolder(false);
 
 // Settings dialog
 const PANES = [['general', 'sGeneral', 'gear'], ['connection', 'sConnection', 'bolt'], ['browser', 'sBrowser', 'globe'], ['schedule', 'sSchedule', 'clock'], ['about', 'sAbout', 'other']];
@@ -468,6 +555,7 @@ function openSettingsPane(pane) {
       h('label', { class: 'field' }, h('span', {}, t('connPerFile')),
         h('div', { class: 'range-row' }, h('input', { type: 'range', min: 1, max: 32, value: draft.connections, oninput: (e) => { draft.connections = Number(e.target.value); out.textContent = num(e.target.value); } }), out)),
       h('div', { class: 'two' }, numberField(t('maxActive'), 'maxActive', 1, 20), numberField(t('speedLimit'), 'speedLimitKB', 0, 1e7)),
+      check('insecureTLS', t('insecureTLS')),
     ];
   } else if (pane === 'browser') {
     body = [
@@ -540,5 +628,5 @@ function toast(msg, actionLabel, fn) {
   api.onClipboardUrl(({ url }) => openAdd({ url, fromClipboard: true }));
   api.onUpdate((u) => { S.update = u; renderStatus(); });
 
-  window.__demo = { openAdd, openSettings, select, saveSettings, closeModals, setProbeCard, S };
+  window.__demo = { openAdd, openFolder, openSettings, select, saveSettings, closeModals, setProbeCard, S };
 })();

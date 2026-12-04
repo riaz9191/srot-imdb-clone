@@ -3,20 +3,21 @@
  * One running download. Splits the file into byte ranges fetched in parallel,
  * and when a connection finishes its range it takes over half of the biggest
  * range still in progress (dynamic segmentation), so all connections stay busy
- * until the end.
+ * until the end. Works the same over HTTP(S) and FTP.
  */
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { EventEmitter } = require('events');
 const { sleep, pickFilename } = require('./util');
+const { httpFetch, isFtp, ftpProbe, ftpRange } = require('./net');
 
 const MIN_SPLIT = 512 * 1024; // don't split ranges with less than 2×this left
 const MAX_RETRIES = 8;
 
 function buildHeaders(d, extra = {}) {
   const h = {
-    'User-Agent': d.userAgent || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Srot/1.0',
+    'User-Agent': d.userAgent || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Srot/1.1',
     'Accept': '*/*',
     'Accept-Encoding': 'identity',
     ...extra,
@@ -27,8 +28,9 @@ function buildHeaders(d, extra = {}) {
 }
 
 /** Ask the server about a URL: final size, whether ranges work, suggested filename. */
-async function probe(d, signal) {
-  const res = await fetch(d.url, { headers: buildHeaders(d, { Range: 'bytes=0-' }), signal, redirect: 'follow' });
+async function probe(d, signal, insecure = false) {
+  if (isFtp(d.url)) return ftpProbe(d.url, signal);
+  const res = await httpFetch(d.url, { headers: buildHeaders(d, { Range: 'bytes=0-' }), signal }, insecure);
   try {
     let size = null;
     let resumable = false;
@@ -76,10 +78,16 @@ function downloadedBytes(d) {
 }
 
 class Task extends EventEmitter {
-  constructor(d, limiter) {
+  /**
+   * @param {object} d  the persisted download record
+   * @param {RateLimiter} limiter  shared speed limit
+   * @param {{ insecure?: boolean }} [opts]
+   */
+  constructor(d, limiter, opts = {}) {
     super();
     this.d = d;
     this.limiter = limiter;
+    this.insecure = !!opts.insecure;
     this.ctrl = new AbortController();
     this.stopped = false;
     this.bytes = 0; // bytes received since start, for speed sampling
@@ -89,6 +97,7 @@ class Task extends EventEmitter {
   }
 
   get partPath() { return path.join(this.d.dir, this.d.filename + '.part'); }
+  get url() { return this.d.finalUrl || this.d.url; }
 
   stop() {
     if (this.stopped) return;
@@ -104,7 +113,7 @@ class Task extends EventEmitter {
       await fsp.mkdir(d.dir, { recursive: true });
       const canResume = d.resumable && d.segments?.length && fs.existsSync(this.partPath);
       if (!canResume) {
-        const info = await probe(d, this.ctrl.signal);
+        const info = await probe(d, this.ctrl.signal, this.insecure);
         d.finalUrl = info.url;
         d.size = info.size;
         d.resumable = info.resumable;
@@ -137,7 +146,7 @@ class Task extends EventEmitter {
     } catch (e) {
       if (this.fh) { await this.fh.close().catch(() => {}); this.fh = null; }
       if (this.stopped) d.status = 'paused';
-      else { d.status = 'error'; d.error = e.message || String(e); }
+      else { d.status = 'error'; d.error = friendlyError(e); }
     } finally {
       this.emit('end', d);
     }
@@ -173,43 +182,51 @@ class Task extends EventEmitter {
     return seg;
   }
 
+  /** Bytes from `start` (to `end` when given). HTTP asks for exactly that range; FTP starts at the offset. */
+  async *rangeStream(start, end) {
+    if (isFtp(this.url)) { yield* ftpRange(this.url, start, this.ctrl.signal); return; }
+    const ranged = end != null;
+    const res = await httpFetch(this.url, {
+      headers: buildHeaders(this.d, ranged ? { Range: `bytes=${start}-${end}` } : {}),
+      signal: this.ctrl.signal,
+    }, this.insecure);
+    if (ranged && res.status !== 206) {
+      res.body?.cancel().catch(() => {});
+      throw new Error(res.status === 200 ? 'server stopped supporting resume' : `HTTP ${res.status}`);
+    }
+    if (!res.ok) { res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status}`); }
+    const reader = res.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        yield Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+  }
+
   async runSegment(seg) {
     let attempt = 0;
     while (seg.pos <= seg.end && !this.stopped && !this.err) {
       try {
-        const res = await fetch(this.d.finalUrl || this.d.url, {
-          headers: buildHeaders(this.d, { Range: `bytes=${seg.pos}-${seg.end}` }),
-          signal: this.ctrl.signal,
-          redirect: 'follow',
-        });
-        if (res.status !== 206) {
-          res.body?.cancel().catch(() => {});
-          throw new Error(res.status === 200 ? 'server stopped supporting resume' : `HTTP ${res.status}`);
-        }
-        const reader = res.body.getReader();
-        try {
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            let buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-            await this.limiter.take(buf.length);
-            const left = seg.end - seg.pos + 1; // re-read: another worker may have split this range
-            if (left <= 0) break;
-            if (buf.length > left) buf = buf.subarray(0, left);
-            const at = seg.pos;
-            seg.pos += buf.length;
-            this.bytes += buf.length;
-            await this.fh.write(buf, 0, buf.length, at);
-            if (seg.pos > seg.end) break;
-          }
-        } finally {
-          reader.cancel().catch(() => {});
+        for await (let buf of this.rangeStream(seg.pos, seg.end)) {
+          await this.limiter.take(buf.length);
+          const left = seg.end - seg.pos + 1; // re-read: another worker may have split this range
+          if (left <= 0) break;
+          if (buf.length > left) buf = buf.subarray(0, left);
+          const at = seg.pos;
+          seg.pos += buf.length;
+          this.bytes += buf.length;
+          await this.fh.write(buf, 0, buf.length, at);
+          if (seg.pos > seg.end) break;
         }
         if (seg.pos <= seg.end && !this.stopped && !this.err) throw new Error('connection closed early');
         attempt = 0;
       } catch (e) {
         if (this.stopped || this.err) return;
-        if (++attempt > MAX_RETRIES || /^HTTP 4\d\d/.test(e.message)) throw e;
+        if (++attempt > MAX_RETRIES || /^HTTP 4\d\d/.test(e.message) || isCertError(e)) throw e;
         await sleep(Math.min(1000 * attempt, 8000));
       }
     }
@@ -218,16 +235,8 @@ class Task extends EventEmitter {
   /** Servers without range support: one plain stream, restarts from zero after a pause. */
   async single() {
     const seg = this.d.segments[0];
-    const res = await fetch(this.d.finalUrl || this.d.url, { headers: buildHeaders(this.d), signal: this.ctrl.signal, redirect: 'follow' })
-      .catch((e) => { if (this.stopped) return null; throw e; });
-    if (!res) return;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const reader = res.body.getReader();
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      for await (const buf of this.rangeStream(0, null)) {
         await this.limiter.take(buf.length);
         const at = seg.pos;
         seg.pos += buf.length;
@@ -236,10 +245,23 @@ class Task extends EventEmitter {
       }
     } catch (e) {
       if (!this.stopped) throw e;
-    } finally {
-      reader.cancel().catch(() => {});
     }
   }
 }
 
-module.exports = { Task, probe, makeSegments, downloadedBytes, buildHeaders };
+function isCertError(e) {
+  const code = e?.cause?.code || e?.code || '';
+  return /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/i.test(code);
+}
+
+/** Turn low-level errors into something a person can act on. */
+function friendlyError(e) {
+  if (isCertError(e)) return 'certificate error: turn on "ignore certificate errors" in Settings for this server';
+  const code = e?.cause?.code || e?.code;
+  if (code === 'ECONNREFUSED') return 'server refused the connection';
+  if (code === 'ENOTFOUND') return 'server not found';
+  if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') return 'connection timed out';
+  return e?.message || String(e);
+}
+
+module.exports = { Task, probe, makeSegments, downloadedBytes, buildHeaders, friendlyError };

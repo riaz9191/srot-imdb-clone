@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = () => ({
   notify: true,
   browserIntegration: true,
   preventSleep: true,
+  insecureTLS: false,
   port: 47149,
   schedule: { enabled: false, time: '02:00', stopTime: '', afterDone: 'none' },
 });
@@ -146,7 +147,7 @@ function startBridge() {
       req.on('end', () => {
         try {
           const o = JSON.parse(body);
-          if (!/^https?:\/\//i.test(o.url || '')) return reply(400, { error: 'bad url' });
+          if (!/^(https?|ftp):\/\//i.test(o.url || '')) return reply(400, { error: 'bad url' });
           showWindow();
           send('open-add', { url: o.url, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent, filename: o.filename, fromBrowser: true });
           reply(200, { ok: true });
@@ -230,6 +231,21 @@ function registerIpc() {
     } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'timeout' : e.message }; }
   });
   ipcMain.handle('dir-for', (_e, filename) => dirFor(filename));
+  ipcMain.handle('list-folder', async (_e, { url, recursive }) => {
+    try {
+      const r = await manager.listFolder(url, { recursive });
+      return { ok: true, ...r, dir: path.join(settings.downloadDir, r.name.replace(/[<>:"/\\|?*]/g, '_')) };
+    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'timeout' : (e.cause?.code ? `${e.message} (${e.cause.code})` : e.message) }; }
+  });
+  ipcMain.handle('add-many', (_e, { files, dir, keepFolders, start, connections }) => {
+    const list = files.map((f) => ({
+      url: f.url,
+      filename: f.name,
+      dir: keepFolders && f.rel ? path.join(dir, ...f.rel.split('/').map((x) => x.replace(/[<>:"\\|?*]/g, '_'))) : dir,
+      size: f.size,
+    }));
+    return { ok: true, added: manager.addMany(list, { start, connections }) };
+  });
   ipcMain.handle('add', (_e, o) => {
     try { manager.add(o); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });

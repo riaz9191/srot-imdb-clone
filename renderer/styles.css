@@ -302,3 +302,25 @@ input, select { user-select: text; }
   .tool { min-width: 42px; height: 42px; }
   .body { grid-template-columns: 180px 1fr; }
 }
+
+/* ---------- folder download ---------- */
+.modal.wide form, #folder-form.modal { height: min(640px, calc(100vh - 40px)); }
+.folder-body { display: flex; flex-direction: column; min-height: 0; flex: 1; padding-bottom: 12px; }
+.inline-check { border-bottom: 0; padding: 4px 0; }
+.folder-status { font-size: 13px; color: var(--text-2); min-height: 20px; margin: 6px 0; }
+.folder-status.err { color: var(--err); }
+.folder-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.folder-filter { flex: 1; width: auto; }
+.folder-list { flex: 1; min-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.folder-list:empty { display: none; }
+.fl-row { display: grid; grid-template-columns: 22px 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.fl-row:last-child { border-bottom: 0; }
+.fl-row:hover { background: var(--panel); }
+.fl-row input { accent-color: var(--brand); width: 16px; height: 16px; }
+.fl-row .ficon { width: 26px; height: 26px; border-radius: 7px; }
+.fl-row .ficon svg { width: 15px; height: 15px; }
+.fl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-name small { display: block; color: var(--text-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.fl-size { color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.folder-dest { margin-top: 12px; }
+.folder-dest .field { margin-bottom: 4px; }

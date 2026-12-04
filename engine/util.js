@@ -34,7 +34,7 @@ const ALL_EXTS = Object.values(CATEGORIES).flat().filter((e) => !['jpg', 'jpeg',
 function looksDownloadable(url) {
   try {
     const u = new URL(url);
-    if (!/^https?:$/.test(u.protocol)) return false;
+    if (!/^(https?|ftp):$/.test(u.protocol)) return false;
     return ALL_EXTS.includes(extOf(decodeURIComponent(u.pathname)));
   } catch { return false; }
 }

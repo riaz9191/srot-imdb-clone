@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('srot', {
   probe: (o) => ipcRenderer.invoke('probe', o),
   dirFor: (name) => ipcRenderer.invoke('dir-for', name),
   add: (o) => ipcRenderer.invoke('add', o),
+  listFolder: (o) => ipcRenderer.invoke('list-folder', o),
+  addMany: (o) => ipcRenderer.invoke('add-many', o),
   action: (action, ids, extra = {}) => ipcRenderer.invoke('action', { action, ids, ...extra }),
   open: (id, folder = false) => ipcRenderer.invoke('open', { id, folder }),
   chooseDir: (current) => ipcRenderer.invoke('choose-dir', current),

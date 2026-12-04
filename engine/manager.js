@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { Task, probe, downloadedBytes } = require('./task');
+const { SUPPORTED } = require('./net');
+const { listFolder } = require('./folder');
 const { categorize, uniqueName, sanitizeFilename, sleep } = require('./util');
 
 /** Token bucket shared by every connection, so the limit applies to the total speed. */
@@ -78,13 +80,33 @@ class Manager extends EventEmitter {
   async probe(url, extra = {}) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 15000);
-    try { return await probe({ url, ...extra }, ctrl.signal); }
+    try { return await probe({ url, ...extra }, ctrl.signal, !!this.getSettings().insecureTLS); }
     finally { clearTimeout(t); }
   }
 
+  /** Files in a server folder (HTML index or FTP), for the folder download dialog. */
+  async listFolder(url, { recursive = false, referrer, cookies } = {}) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 60000);
+    try { return await listFolder(url, { recursive, referrer, cookies, insecure: !!this.getSettings().insecureTLS, signal: ctrl.signal }); }
+    finally { clearTimeout(t); }
+  }
+
+  /** Add several downloads in one go (folder download). Returns how many were added. */
+  addMany(list, { start = true, connections } = {}) {
+    let n = 0;
+    for (const o of list) {
+      try { this.add({ ...o, start, connections, _batch: true }); n++; } catch { /* skip bad entry */ }
+    }
+    this.save();
+    this.pump();
+    this.emit('changed');
+    return n;
+  }
+
   /** Add a download. start=true queues it to begin as soon as a slot is free; otherwise it waits in the queue. */
-  add({ url, filename, dir, connections, start = true, referrer, cookies, userAgent, size, mime }) {
-    if (!/^https?:\/\//i.test(url || '')) throw new Error('invalid url');
+  add({ url, filename, dir, connections, start = true, referrer, cookies, userAgent, size, mime, _batch }) {
+    if (!SUPPORTED.test(url || '')) throw new Error('invalid url');
     const taken = new Set(this.items.filter((d) => d.status !== 'completed').map((d) => path.join(d.dir, d.filename).toLowerCase()));
     const name = uniqueName(dir, sanitizeFilename(filename), taken);
     const d = {
@@ -98,9 +120,7 @@ class Manager extends EventEmitter {
       referrer: referrer || null, cookies: cookies || null, userAgent: userAgent || null, mime: mime || null,
     };
     this.items.unshift(d);
-    this.save();
-    this.pump();
-    this.emit('changed');
+    if (!_batch) { this.save(); this.pump(); this.emit('changed'); }
     return d;
   }
 
@@ -119,7 +139,7 @@ class Manager extends EventEmitter {
 
   startTask(d) {
     if (this.tasks.has(d.id) || d.status === 'completed') return;
-    const task = new Task(d, this.limiter);
+    const task = new Task(d, this.limiter, { insecure: !!this.getSettings().insecureTLS });
     this.tasks.set(d.id, task);
     this.speeds.set(d.id, { last: 0, speed: 0 });
     task.on('end', () => {

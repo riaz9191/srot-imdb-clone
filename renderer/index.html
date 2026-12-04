@@ -49,6 +49,7 @@
       </div>
       <div class="tools">
         <button class="tool primary" id="btn-add"><svg><use href="#i-plus"/></svg><span data-t="addUrl"></span></button>
+        <button class="tool" id="btn-folder"><svg><use href="#i-folder"/></svg><span data-t="folderDl"></span></button>
         <span class="sep"></span>
         <button class="tool" id="btn-resume"><svg><use href="#i-play"/></svg><span data-t="resume"></span></button>
         <button class="tool" id="btn-pause"><svg><use href="#i-pause"/></svg><span data-t="pause"></span></button>
@@ -117,6 +118,43 @@
         <button type="button" class="btn ghost" data-close data-t="cancel"></button>
         <button type="button" class="btn" id="add-later" data-t="later"></button>
         <button type="submit" class="btn primary" id="add-now"><svg><use href="#i-all"/></svg><span data-t="startNow"></span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Folder download dialog -->
+  <div class="modal-back" id="folder-modal" hidden>
+    <form class="modal wide" id="folder-form" autocomplete="off">
+      <div class="modal-head">
+        <h3 data-t="folderTitle"></h3>
+        <button type="button" class="icon-btn close" data-close><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body folder-body">
+        <label class="field"><span data-t="folderUrl"></span>
+          <div class="hrow">
+            <div class="input-icon" style="flex:1"><svg><use href="#i-link"/></svg><input id="folder-url" required placeholder="http://… / ftp://…"></div>
+            <button type="button" class="btn primary" id="folder-find"><svg><use href="#i-search"/></svg><span data-t="folderFind"></span></button>
+          </div>
+        </label>
+        <label class="check inline-check"><input type="checkbox" id="folder-recursive"><span data-t="subfolders"></span></label>
+        <div class="folder-status" id="folder-status"></div>
+        <div class="folder-tools" id="folder-tools" hidden>
+          <label class="check inline-check"><input type="checkbox" id="folder-all" checked><span data-t="selectAll"></span></label>
+          <div class="search folder-filter"><svg><use href="#i-search"/></svg><input id="folder-filter" type="search" data-tp="filterPh"></div>
+        </div>
+        <div class="folder-list" id="folder-list"></div>
+        <div class="folder-dest" id="folder-dest" hidden>
+          <label class="field"><span data-t="folder"></span>
+            <div class="hrow"><input id="folder-dir" required><button type="button" class="btn" id="folder-browse"><svg><use href="#i-folder"/></svg><span data-t="browse"></span></button></div>
+          </label>
+          <label class="check inline-check"><input type="checkbox" id="folder-keep" checked><span data-t="keepFolders"></span></label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="saved-msg" id="folder-count"></span>
+        <button type="button" class="btn ghost" data-close data-t="cancel"></button>
+        <button type="button" class="btn" id="folder-later" data-t="later" disabled></button>
+        <button type="submit" class="btn primary" id="folder-now" disabled><svg><use href="#i-all"/></svg><span data-t="addSelected"></span></button>
       </div>
     </form>
   </div>

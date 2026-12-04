@@ -22,6 +22,7 @@ module.exports = async function shots(win, outDir, app) {
     'add-bn': [['crop-add', '#add-form .modal-body', 1.45]],
     'schedule-bn': [['crop-schedule', '#settings-panes', 1.45]],
     'settings-bn': [['crop-connections', '#settings-panes', 1.45]],
+    'folder-bn': [['crop-folder', '#folder-form .modal-body', 1.45]],
   };
   const ZOOM = 2;
   const closeUps = async (name) => {
@@ -84,6 +85,26 @@ module.exports = async function shots(win, outDir, app) {
   await snap('schedule-bn');
   await js(`window.__demo.closeModals()`);
 
+  // 3b. folder download against a local BDIX-style index page (real listing code, no internet)
+  const http = require('http');
+  const eps = ['01', '02', '03', '04', '05', '06', '07', '08'];
+  const page = (body) => `<html><body><h1>Index of /Data/TV Series/</h1><pre><a href="../">../</a>\n${body}</pre></body></html>`;
+  const folderServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (req.url.includes('Season%201')) res.end(page(eps.map((e) => `<a href="Bhoot.Bangla.S01E${e}.1080p.WEB-DL.mkv">x</a>`).join('\n') + '<a href="Bhoot.Bangla.S01.Subtitles.zip">s</a>'));
+    else res.end(page('<a href="Season%201/">Season 1/</a>\n<a href="Poster.jpg">Poster.jpg</a>\n<a href="Trailer.mp4">Trailer.mp4</a>'));
+  });
+  await new Promise((r) => folderServer.listen(0, '127.0.0.1', r));
+  const furl = `http://127.0.0.1:${folderServer.address().port}/Data/TV%20Series/Bhoot%20Bangla/`;
+  await js(`(() => { window.__demo.openFolder({}); document.querySelector('#folder-recursive').checked = true; document.querySelector('#folder-url').value = ${JSON.stringify(furl)}; document.querySelector('#folder-find').click(); })()`);
+  await wait(1500);
+  const listed = await js(`document.querySelectorAll('#folder-list .fl-row').length`);
+  console.log('folder rows listed:', listed);
+  await js(`(() => { const u = document.querySelector('#folder-url'); u.value = 'http://172.16.50.4/Data/TV%20Series/Bhoot%20Bangla/'; document.querySelector('#folder-dir').value = 'C:\\\\Users\\\\Rahim\\\\Downloads\\\\Srot\\\\Bhoot Bangla'; document.activeElement.blur(); })()`);
+  await snap('folder-bn');
+  await js(`window.__demo.closeModals()`);
+  folderServer.close();
+
   // 4. dark theme
   await js(`window.__demo.saveSettings({ theme: 'dark' })`);
   await js(`window.__demo.select([window.__demo.S.items.filter(d => d.status === 'downloading')[1].id])`);
@@ -99,7 +120,7 @@ module.exports = async function shots(win, outDir, app) {
   for (const f of fs.readdirSync(outDir)) {
     if (!/^[a-z-]+\.jpg$/.test(f)) continue;
     const img = nativeImage.createFromPath(path.join(outDir, f));
-    for (const w of [760, 1280]) {
+    for (const w of [720, 1280]) {
       if (img.getSize().width <= w) continue;
       fs.writeFileSync(path.join(outDir, f.replace('.jpg', `-${w}.jpg`)), img.resize({ width: w, quality: 'best' }).toJPEG(84));
     }

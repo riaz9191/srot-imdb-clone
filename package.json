@@ -1,7 +1,7 @@
 {
   "name": "srot",
   "productName": "Srot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "স্রোত — বাংলা ডাউনলোড ম্যানেজার। Free, fast, multi-connection download manager with a Bangla interface.",
   "main": "main.js",
   "author": "Srot",
@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/engine.test.js",
+    "test": "node --test test/engine.test.js test/bdix.test.js",
     "shots": "SROT_DEMO=1 SROT_SHOTS=docs/screenshots electron .",
     "icons": "SROT_ICONS=1 electron .",
     "dist:win": "electron-builder --win nsis portable --x64 --publish never"
@@ -66,9 +66,13 @@
   },
   "devDependencies": {
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "ftp-srv": "^4.6.3",
+    "selfsigned": "^5.5.0"
   },
   "dependencies": {
-    "@fontsource/hind-siliguri": "^5.3.0"
+    "@fontsource/hind-siliguri": "^5.3.0",
+    "basic-ftp": "^6.2.6",
+    "undici": "^8.14.1"
   }
 }
