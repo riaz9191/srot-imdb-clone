@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const { exec } = require('child_process');
 const { Manager } = require('./engine/manager');
+const { attachYtmAdblock } = require('./engine/ytm-adblock');
 const { CATEGORY_FOLDERS, categorize, looksDownloadable } = require('./engine/util');
 
 const REPO = 'riaz9191/srot';
@@ -128,6 +129,7 @@ function ensureYtmView() {
   });
   const wc = ytmView.webContents;
   wc.userAgent = wc.userAgent.replace(/\sElectron\/\S+/g, '');
+  attachYtmAdblock(ytmView);
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   const pushState = () => send('ytm-state', ytmState());
   wc.on('did-navigate', pushState);
