@@ -16,7 +16,8 @@ const ICONS = !!process.env.SROT_ICONS;
 if (DEMO) app.setPath('userData', path.join(app.getPath('temp'), 'srot-demo-' + Date.now()));
 
 let win = null;
-let ytmView = null;
+const webViews = { ytm: null, yt: null };
+let activeWebMode = 'ytm';
 let tray = null;
 let manager = null;
 let quitting = false;
@@ -104,22 +105,32 @@ function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
-function ytmState() {
-  if (!ytmView || ytmView.webContents.isDestroyed()) {
-    return { url: 'https://music.youtube.com/', title: 'YouTube Music', canGoBack: false, canGoForward: false };
+const WEB_MODES = {
+  ytm: { url: 'https://music.youtube.com/', title: 'YouTube Music' },
+  yt: { url: 'https://www.youtube.com/', title: 'YouTube' },
+};
+
+function ytmState(mode = activeWebMode) {
+  const view = webViews[mode];
+  const def = WEB_MODES[mode] || WEB_MODES.ytm;
+  if (!view || view.webContents.isDestroyed()) {
+    return { mode, url: def.url, title: def.title, canGoBack: false, canGoForward: false };
   }
-  const wc = ytmView.webContents;
+  const wc = view.webContents;
   return {
-    url: wc.getURL() || 'https://music.youtube.com/',
-    title: wc.getTitle() || 'YouTube Music',
+    mode,
+    url: wc.getURL() || def.url,
+    title: wc.getTitle() || def.title,
     canGoBack: wc.navigationHistory.canGoBack(),
     canGoForward: wc.navigationHistory.canGoForward(),
   };
 }
 
-function ensureYtmView() {
-  if (ytmView && !ytmView.webContents.isDestroyed()) return ytmView;
-  ytmView = new WebContentsView({
+function ensureWebView(mode = 'ytm') {
+  const m = WEB_MODES[mode] ? mode : 'ytm';
+  const existing = webViews[m];
+  if (existing && !existing.webContents.isDestroyed()) return existing;
+  const view = new WebContentsView({
     webPreferences: {
       partition: 'persist:ytm',
       contextIsolation: true,
@@ -127,16 +138,17 @@ function ensureYtmView() {
       sandbox: true,
     },
   });
-  const wc = ytmView.webContents;
+  const wc = view.webContents;
   wc.userAgent = wc.userAgent.replace(/\sElectron\/\S+/g, '');
-  attachYtmAdblock(ytmView);
+  attachYtmAdblock(view);
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  const pushState = () => send('ytm-state', ytmState());
+  const pushState = () => { if (activeWebMode === m) send('ytm-state', ytmState(m)); };
   wc.on('did-navigate', pushState);
   wc.on('did-navigate-in-page', pushState);
   wc.on('page-title-updated', pushState);
-  wc.loadURL('https://music.youtube.com');
-  return ytmView;
+  wc.loadURL(WEB_MODES[m].url);
+  webViews[m] = view;
+  return view;
 }
 
 function openAddPopup(payload) {
@@ -379,8 +391,13 @@ function registerIpc() {
   ipcMain.handle('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
   ipcMain.handle('open-path', (_e, p) => shell.openPath(p));
   ipcMain.handle('ytm-show', (_e, bounds) => {
-    if (!win || win.isDestroyed()) return ytmState();
-    const view = ensureYtmView();
+    const mode = WEB_MODES[bounds?.mode] ? bounds.mode : activeWebMode;
+    activeWebMode = mode;
+    if (!win || win.isDestroyed()) return ytmState(mode);
+    for (const [k, v] of Object.entries(webViews)) {
+      if (k !== mode && v && !v.webContents.isDestroyed()) v.setVisible(false);
+    }
+    const view = ensureWebView(mode);
     if (!win.contentView.children.includes(view)) win.contentView.addChildView(view);
     view.setBounds({
       x: Math.max(0, Math.round(bounds.x)),
@@ -389,29 +406,37 @@ function registerIpc() {
       height: Math.max(0, Math.round(bounds.height)),
     });
     view.setVisible(true);
-    return ytmState();
+    return ytmState(mode);
   });
   ipcMain.handle('ytm-hide', () => {
-    if (ytmView && !ytmView.webContents.isDestroyed()) ytmView.setVisible(false);
+    for (const v of Object.values(webViews)) {
+      if (v && !v.webContents.isDestroyed()) v.setVisible(false);
+    }
   });
-  ipcMain.handle('ytm-nav', (_e, action) => {
-    if (!ytmView || ytmView.webContents.isDestroyed()) return;
-    const wc = ytmView.webContents;
+  ipcMain.handle('ytm-nav', (_e, arg) => {
+    const mode = typeof arg === 'object' && WEB_MODES[arg?.mode] ? arg.mode : activeWebMode;
+    const action = typeof arg === 'object' ? arg?.action : arg;
+    const view = webViews[mode];
+    if (!view || view.webContents.isDestroyed()) return;
+    const wc = view.webContents;
     if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
     else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
     else if (action === 'reload') wc.reload();
-    else if (action === 'home') wc.loadURL('https://music.youtube.com');
+    else if (action === 'home') wc.loadURL(WEB_MODES[mode].url);
   });
-  ipcMain.handle('ytm-download', (_e, { url, title, format } = {}) => {
+  ipcMain.handle('ytm-download', (_e, { mode, url, title, format } = {}) => {
     try {
-      const st = ytmState();
+      const m = WEB_MODES[mode] ? mode : activeWebMode;
+      const st = ytmState(m);
       const targetUrl = url || st.url;
       const targetTitle = title || st.title;
+      const fmt = format || (m === 'yt' ? 'mp4' : 'm4a');
+      const ext = fmt.startsWith('mp4') ? 'mp4' : fmt;
       const d = manager.addYtm({
         url: targetUrl,
         title: targetTitle,
-        format: format || 'm4a',
-        dir: dirFor('song.' + (format || 'm4a')),
+        format: fmt,
+        dir: dirFor('media.' + ext),
       });
       return { ok: true, id: d.id };
     } catch (e) {

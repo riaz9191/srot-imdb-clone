@@ -22,7 +22,12 @@ const PLAYER_ADBLOCK_SCRIPT = `(() => {
     .ytp-ad-module,
     .ytp-ad-overlay-container,
     .ytp-ad-player-overlay,
-    ytd-ad-slot-renderer { display: none !important; }
+    #masthead-ad,
+    ytd-banner-promo-renderer,
+    ytd-ad-slot-renderer,
+    ytd-in-feed-ad-layout-renderer,
+    ytd-promoted-sparkles-web-renderer,
+    ytd-player-legacy-desktop-watch-ads-renderer { display: none !important; }
   \`;
   (document.head || document.documentElement).appendChild(style);
 

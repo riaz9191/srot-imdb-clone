@@ -105,7 +105,17 @@ class YtTask extends EventEmitter {
       // If URL points to a specific watch video, avoid downloading an entire mix/playlist.
       if (/[?&]v=/.test(d.url)) args.push('--no-playlist');
 
-      if (ffmpeg) {
+      if (fmt === 'mp4' || fmt === 'mp4-720') {
+        const q = fmt === 'mp4-720'
+          ? 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best'
+          : 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best';
+        if (ffmpeg) {
+          args.push('--ffmpeg-location', path.dirname(ffmpeg) === '.' ? ffmpeg : path.dirname(ffmpeg));
+          args.push('-f', q, '--merge-output-format', 'mp4');
+        } else {
+          args.push('-f', fmt === 'mp4-720' ? 'best[height<=720][ext=mp4]/best[height<=720]/best' : 'best[ext=mp4]/best');
+        }
+      } else if (ffmpeg) {
         args.push('--ffmpeg-location', path.dirname(ffmpeg) === '.' ? ffmpeg : path.dirname(ffmpeg));
         args.push('-f', 'bestaudio/best', '-x', '--audio-format', fmt);
       } else if (fmt === 'opus') {

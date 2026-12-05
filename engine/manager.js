@@ -126,22 +126,23 @@ class Manager extends EventEmitter {
     return d;
   }
 
-  /** Add a YouTube Music audio download handled by YtTask (yt-dlp). */
+  /** Add a YouTube / YouTube Music download handled by YtTask (yt-dlp). */
   addYtm({ url, title, format = 'm4a', dir }) {
     if (!/^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\//i.test(url || '')) throw new Error('invalid youtube url');
-    const fmt = ['m4a', 'mp3', 'opus'].includes(format) ? format : 'm4a';
-    const cleanTitle = (title || 'YouTube Music').replace(/\s*-\s*YouTube Music$/i, '').trim() || 'YouTube Music';
-    const name = sanitizeFilename(`${cleanTitle}.${fmt}`);
+    const fmt = ['m4a', 'mp3', 'opus', 'mp4', 'mp4-720'].includes(format) ? format : 'm4a';
+    const ext = fmt.startsWith('mp4') ? 'mp4' : fmt;
+    const cleanTitle = (title || 'YouTube').replace(/\s*-\s*YouTube(\s+Music)?$/i, '').trim() || 'YouTube';
+    const name = sanitizeFilename(`${cleanTitle}.${ext}`);
     const d = {
       id: crypto.randomUUID(),
       url, filename: name, dir,
       size: null, downloadedBytes: 0, resumable: false, segments: [],
       status: 'queued', error: null,
       connections: 1,
-      category: 'audio',
+      category: ext === 'mp4' ? 'video' : 'audio',
       ytmFormat: fmt,
       addedAt: Date.now(), completedAt: null,
-      referrer: 'https://music.youtube.com/', cookies: null, userAgent: null, mime: null,
+      referrer: url, cookies: null, userAgent: null, mime: null,
     };
     this.items.unshift(d);
     this.save();

@@ -88,7 +88,7 @@ const FILTERS = {
 };
 const CATS = ['video', 'audio', 'document', 'program', 'compressed', 'image', 'other'];
 const STATUS_ORDER = { downloading: 0, connecting: 1, queued: 2, later: 3, paused: 4, error: 5, completed: 6 };
-function matches(d, f) { return f === 'ytm' ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
+function matches(d, f) { return (f === 'ytm' || f === 'yt') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
 function visibleItems() {
   const q = S.search.trim().toLowerCase();
   const list = S.items.filter((d) => matches(d, S.filter) && (!q || d.filename.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)));
@@ -117,6 +117,8 @@ function renderSidebar() {
     h('div', { class: 'side-title' }, t('ytmSection')),
     h('button', { class: 'side-item' + (S.filter === 'ytm' ? ' on' : ''), onclick: () => { S.filter = 'ytm'; renderAll(); } },
       icon('audio'), h('span', {}, t('ytm'))),
+    h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; renderAll(); } },
+      icon('video'), h('span', {}, t('yt'))),
   );
 }
 
@@ -369,7 +371,7 @@ document.addEventListener('drop', (e) => {
 // ---------- modals ----------
 function closeModals() {
   $$('.modal-back').forEach((m) => { m.hidden = true; });
-  if (S.filter === 'ytm') syncYtmBounds();
+  if (S.filter === 'ytm' || S.filter === 'yt') syncYtmBounds();
 }
 $$('[data-close]').forEach((b) => { b.onclick = closeModals; });
 $$('.modal-back').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) closeModals(); }));
@@ -621,48 +623,65 @@ function toast(msg, actionLabel, fn) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
-// ---------- YouTube Music ----------
-let ytmCurrent = { url: '', title: 'YouTube Music', canGoBack: false, canGoForward: false };
+// ---------- YouTube & YouTube Music ----------
+const WEB_FORMATS = {
+  ytm: [['m4a', 'M4A (Audio)'], ['mp3', 'MP3 (ffmpeg)'], ['opus', 'OPUS']],
+  yt: [['mp4', 'MP4 (Best Video)'], ['mp4-720', 'MP4 (720p)'], ['m4a', 'M4A (Audio)'], ['mp3', 'MP3 (ffmpeg)']],
+};
+let ytmCurrent = { mode: 'ytm', url: '', title: 'YouTube Music', canGoBack: false, canGoForward: false };
+let lastWebMode = null;
+const isWebFilter = () => S.filter === 'ytm' || S.filter === 'yt';
+
 function updateYtmState(st) {
   if (!st) return;
   ytmCurrent = st;
-  $('#ytm-title').textContent = st.title || 'YouTube Music';
+  $('#ytm-title').textContent = st.title || (st.mode === 'yt' ? 'YouTube' : 'YouTube Music');
   $('#ytm-title').title = st.url || '';
   $('#ytm-back').disabled = !st.canGoBack;
   $('#ytm-fwd').disabled = !st.canGoForward;
 }
+function syncWebControls() {
+  const mode = isWebFilter() ? S.filter : 'ytm';
+  if (lastWebMode !== mode) {
+    lastWebMode = mode;
+    const sel = $('#ytm-format');
+    sel.replaceChildren(...WEB_FORMATS[mode].map(([v, label]) => h('option', { value: v }, label)));
+  }
+  $('#ytm-dl span').textContent = t(mode === 'yt' ? 'ytDownload' : 'ytmDownload');
+}
 async function syncYtmBounds() {
-  if (S.filter !== 'ytm' || $$('.modal-back').some((m) => !m.hidden)) return;
+  if (!isWebFilter() || $$('.modal-back').some((m) => !m.hidden)) return;
   const host = $('#ytm-host');
   const r = host.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return;
-  const st = await api.ytmShow({ x: r.left, y: r.top, width: r.width, height: r.height });
+  const st = await api.ytmShow({ mode: S.filter, x: r.left, y: r.top, width: r.width, height: r.height });
   updateYtmState(st);
 }
 function syncYtmPane() {
-  const active = S.filter === 'ytm';
+  const active = isWebFilter();
   $('#ytm-pane').hidden = !active;
   $('#list-head').hidden = active;
   $('#list').hidden = active;
   if (active) {
     $('#empty').hidden = true;
     $('#details').hidden = true;
+    syncWebControls();
     requestAnimationFrame(() => syncYtmBounds());
   } else {
     api.ytmHide();
   }
 }
-$('#ytm-back').onclick = () => api.ytmNav('back');
-$('#ytm-fwd').onclick = () => api.ytmNav('forward');
-$('#ytm-reload').onclick = () => api.ytmNav('reload');
-$('#ytm-home').onclick = () => api.ytmNav('home');
+$('#ytm-back').onclick = () => api.ytmNav({ mode: S.filter, action: 'back' });
+$('#ytm-fwd').onclick = () => api.ytmNav({ mode: S.filter, action: 'forward' });
+$('#ytm-reload').onclick = () => api.ytmNav({ mode: S.filter, action: 'reload' });
+$('#ytm-home').onclick = () => api.ytmNav({ mode: S.filter, action: 'home' });
 $('#ytm-dl').onclick = async () => {
   const url = ytmCurrent.url || '';
-  if (!/[?&](v|list)=/i.test(url) && !/youtu\.be\//i.test(url)) {
+  if (!/[?&](v|list)=/i.test(url) && !/youtu\.be\/|\/shorts\//i.test(url)) {
     toast(t('ytmNeedTrack'));
     return;
   }
-  const r = await api.ytmDownload({ url, title: ytmCurrent.title, format: $('#ytm-format').value });
+  const r = await api.ytmDownload({ mode: S.filter, url, title: ytmCurrent.title, format: $('#ytm-format').value });
   if (r.ok) toast(t('ytmAdded'));
   else toast(r.error || 'Error');
 };
