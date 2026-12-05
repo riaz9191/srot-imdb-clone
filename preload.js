@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('srot', {
   copy: (t) => ipcRenderer.invoke('copy', t),
   openExternal: (u) => ipcRenderer.invoke('open-external', u),
   openPath: (p) => ipcRenderer.invoke('open-path', p),
+  showMain: () => ipcRenderer.invoke('show-main'),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   onProgress: on('progress'),
   onOpenAdd: on('open-add'),

@@ -21,6 +21,7 @@ let quitting = false;
 let psbId = null;
 let scheduleFiredOn = null;
 let scheduleRunning = false;
+const popups = new Set();
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -101,6 +102,47 @@ function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+function openAddPopup(payload) {
+  const offset = (popups.size % 5) * 28;
+  const popupWin = new BrowserWindow({
+    width: 500,
+    height: 468,
+    minWidth: 420,
+    minHeight: 380,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    alwaysOnTop: true,
+    show: false,
+    title: settings.lang === 'bn' ? 'স্রোত — নতুন ডাউনলোড' : 'Srot — Download File Info',
+    icon: iconPath(),
+    backgroundColor: '#f6f8f7',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  popups.add(popupWin);
+  popupWin.removeMenu();
+  if (offset) {
+    const [x, y] = popupWin.getPosition();
+    popupWin.setPosition(x + offset, y + offset);
+  }
+  popupWin.loadFile(path.join(__dirname, 'renderer', 'popup.html'));
+  popupWin.once('ready-to-show', () => {
+    popupWin.show();
+    popupWin.focus();
+  });
+  popupWin.webContents.once('did-finish-load', () => {
+    if (!popupWin.isDestroyed()) popupWin.webContents.send('open-add', payload);
+  });
+  popupWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  popupWin.on('closed', () => popups.delete(popupWin));
+}
+
 function createTray() {
   try {
     const img = nativeImage.createFromPath(path.join(__dirname, 'build', 'tray.png'));
@@ -162,8 +204,7 @@ function startBridge() {
         try {
           const o = JSON.parse(body);
           if (!/^(https?|ftp):\/\//i.test(o.url || '')) return reply(400, { error: 'bad url' });
-          showWindow();
-          send('open-add', { url: o.url, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent, filename: o.filename, fromBrowser: true });
+          openAddPopup({ url: o.url, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent, filename: o.filename, fromBrowser: true });
           reply(200, { ok: true });
         } catch { reply(400, { error: 'bad json' }); }
       });
@@ -282,10 +323,12 @@ function registerIpc() {
     if (folder) shell.showItemInFolder(fs.existsSync(full) ? full : d.dir);
     else shell.openPath(full);
   });
-  ipcMain.handle('choose-dir', async (_e, current) => {
-    const r = await dialog.showOpenDialog(win, { defaultPath: current, properties: ['openDirectory', 'createDirectory'] });
+  ipcMain.handle('choose-dir', async (e, current) => {
+    const parent = BrowserWindow.fromWebContents(e.sender) || win;
+    const r = await dialog.showOpenDialog(parent, { defaultPath: current, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
+  ipcMain.handle('show-main', () => showWindow());
   ipcMain.handle('save-settings', (_e, s) => {
     const portChanged = s.port && s.port !== settings.port;
     settings = { ...settings, ...s, schedule: { ...settings.schedule, ...(s.schedule || {}) } };
