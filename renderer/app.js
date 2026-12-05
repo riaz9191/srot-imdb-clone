@@ -105,7 +105,7 @@ function renderSidebar() {
   const sb = $('#sidebar');
   const item = (key, ic, label) => {
     const count = S.items.filter((d) => matches(d, key)).length;
-    return h('button', { class: 'side-item' + (S.filter === key ? ' on' : ''), onclick: () => { S.filter = key; renderAll(); } },
+    return h('button', { class: 'side-item' + (S.filter === key ? ' on' : ''), onclick: () => { S.filter = key; S.selected.clear(); renderAll(); } },
       icon(ic), h('span', {}, label), h('span', { class: 'count' }, count ? num(count) : ''));
   };
   sb.replaceChildren(
@@ -115,16 +115,16 @@ function renderSidebar() {
     h('div', { class: 'side-title' }, t('types')),
     ...CATS.map((c) => item('cat:' + c, c, t(c))),
     h('div', { class: 'side-title' }, t('ytmSection')),
-    h('button', { class: 'side-item' + (S.filter === 'ytm' ? ' on' : ''), onclick: () => { S.filter = 'ytm'; renderAll(); } },
+    h('button', { class: 'side-item' + (S.filter === 'ytm' ? ' on' : ''), onclick: () => { S.filter = 'ytm'; S.selected.clear(); renderAll(); } },
       icon('audio'), h('span', {}, t('ytm'))),
-    h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; renderAll(); } },
+    h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; S.selected.clear(); renderAll(); } },
       icon('video'), h('span', {}, t('yt'))),
     h('div', { class: 'side-title' }, t('proSection')),
-    h('button', { class: 'side-item' + (S.filter === 'library' ? ' on' : ''), onclick: () => { S.filter = 'library'; renderAll(); } },
+    h('button', { class: 'side-item' + (S.filter === 'library' ? ' on' : ''), onclick: () => { S.filter = 'library'; S.selected.clear(); renderAll(); } },
       icon('audio'), h('span', {}, t('library'))),
-    h('button', { class: 'side-item' + (S.filter === 'analytics' ? ' on' : ''), onclick: () => { S.filter = 'analytics'; renderAll(); } },
+    h('button', { class: 'side-item' + (S.filter === 'analytics' ? ' on' : ''), onclick: () => { S.filter = 'analytics'; S.selected.clear(); renderAll(); } },
       icon('active'), h('span', {}, t('analytics'))),
-    h('button', { class: 'side-item' + (S.filter === 'grabber' ? ' on' : ''), onclick: () => { S.filter = 'grabber'; renderAll(); } },
+    h('button', { class: 'side-item' + (S.filter === 'grabber' ? ' on' : ''), onclick: () => { S.filter = 'grabber'; S.selected.clear(); renderAll(); } },
       icon('globe'), h('span', {}, t('grabber'))),
   );
 }
@@ -253,6 +253,7 @@ function renderDetails() {
     }
   } else if (d.status === 'completed') segBar.append(h('i', { style: 'left:0;width:100%' }));
   box.replaceChildren(
+    h('button', { type: 'button', class: 'icon-btn details-close', title: t('close'), onclick: () => select([]) }, icon('x')),
     h('div', {},
       h('h4', {}, t('details')),
       h('dl', { class: 'kv' },
