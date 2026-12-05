@@ -145,7 +145,7 @@ input, select { user-select: text; }
 .row.sel { background: var(--sel); border-color: var(--sel-line); }
 .row > div { padding: 0 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .c-name { display: flex; align-items: center; gap: 10px; }
-.c-name .fname { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.c-name .fname { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .ficon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex: none; }
 .ficon svg { width: 17px; height: 17px; }
 .cat-video { background: #fde8e8; color: #c0392b; }

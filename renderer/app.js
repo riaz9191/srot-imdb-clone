@@ -142,8 +142,11 @@ function makeRow(d) {
 function updateRow(r, d) {
   const fi = $('.ficon', r);
   if (fi.dataset.cat !== d.category) { fi.dataset.cat = d.category; fi.className = 'ficon cat-' + d.category; fi.replaceChildren(icon(d.category)); }
-  $('.fname', r).textContent = d.filename;
-  $('.fname', r).title = d.filename;
+  const name = $('.fname', r);
+  if (name.textContent !== d.filename) {
+    name.textContent = d.filename;
+    name.title = d.filename;
+  }
   $('.c-size', r).textContent = fmtSize(d.size);
   const bar = $('.bar', r);
   const p = pct(d);

@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Engine tests
-        run: node --test test/engine.test.js test/bdix.test.js
+        run: node --test test/engine.test.js test/bdix.test.js test/extension.test.js
       - name: Build Windows installer and portable exe
         run: npx electron-builder --win nsis portable --x64 --publish never
         env:

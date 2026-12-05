@@ -49,15 +49,32 @@ chrome.downloads.onCreated.addListener(async (item) => {
 });
 
 // ---- right-click menu ----
+async function mediaError(tab, frameId, message) {
+  try {
+    const handled = await chrome.tabs.sendMessage(tab.id, { type: 'video-error', message }, { frameId });
+    if (handled) return;
+  } catch { /* The page may not allow content scripts. */ }
+  await chrome.action.setBadgeText({ text: '!', tabId: tab.id });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: 'srot-link', title: 'স্রোত দিয়ে ডাউনলোড করুন (Download with Srot)', contexts: ['link'] });
   chrome.contextMenus.create({ id: 'srot-media', title: 'এই ভিডিও/অডিও স্রোতে নামান (Download media with Srot)', contexts: ['video', 'audio', 'image'] });
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const url = info.menuItemId === 'srot-link' ? info.linkUrl : info.srcUrl;
-  if (!url || !/^https?:/i.test(url)) return;
-  const ok = await sendToApp({ url, referrer: tab?.url }).catch(() => false);
-  if (!ok) chrome.action.setBadgeText({ text: '!' });
+  if (!url || !/^https?:/i.test(url)) {
+    if (info.menuItemId === 'srot-media' && tab?.id != null) {
+      await mediaError(tab, info.frameId, 'এই মিডিয়ার সরাসরি লিংক পাওয়া যায়নি। এক্সটেনশনের মিডিয়া তালিকা দেখুন।');
+    }
+    return;
+  }
+  const ok = await sendToApp({ url, referrer: info.frameUrl || info.pageUrl || tab?.url }).catch(() => false);
+  if (!ok) {
+    if (info.menuItemId === 'srot-media' && tab?.id != null) {
+      await mediaError(tab, info.frameId, 'স্রোতে পাঠানো যায়নি। স্রোত অ্যাপ চালু আছে কিনা দেখুন।');
+    } else chrome.action.setBadgeText({ text: '!' });
+  }
 });
 
 // ---- detect media files on each tab ----

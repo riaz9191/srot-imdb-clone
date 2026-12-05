@@ -19,7 +19,7 @@ A free, open-source download manager for Windows with a Bangla interface.
 - **ফোল্ডার ডাউনলোড** — paste a server folder link (Apache/nginx/h5ai index page or FTP folder), optionally include subfolders, filter by name/type, and queue the files you tick. Keeps the subfolder structure.
 - **সার্টিফিকেট ত্রুটি** — optional switch to accept self-signed/expired HTTPS certificates (some BDIX servers need it).
 - **থামান ও আবার চালু করুন** — pause/resume, survives app restarts and dropped connections (8 retries per connection).
-- **ব্রাউজার এক্সটেনশন** — Chrome/Edge extension catches downloads, adds a right-click menu, and lists video/audio files found on a page.
+- **ব্রাউজার এক্সটেনশন** — Chrome/Edge extension catches downloads, adds a floating video button and right-click menu, and lists video/audio files found on a page.
 - **ক্লিপবোর্ড** — copy a download link and Srot offers to download it. Drag & drop links onto the window.
 - **সারি ও সময়সূচি** — queue, start at a set time, stop at a set time, then quit/sleep/shut down.
 - **গতিসীমা** — global speed limit; max simultaneous downloads.
@@ -33,6 +33,7 @@ A free, open-source download manager for Windows with a Bangla interface.
 3. Click **Load unpacked** and choose the folder.
 
 The extension talks to the app on `127.0.0.1:47149` only.
+Reload the extension and open pages after updating it. The video button and right-click menu can send direct HTTP(S) media URLs to Srot. Blob, DRM-protected, and segmented streams may not be downloadable as a single file; check the extension's media list for detected direct files.
 
 ## Windows SmartScreen
 
