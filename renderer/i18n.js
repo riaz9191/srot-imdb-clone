@@ -48,6 +48,8 @@ window.I18N = {
     ytm: 'YouTube Music', yt: 'YouTube', ytmSection: 'মিউজিক ও ভিডিও',
     ytmDownload: 'গানটি নামান', ytDownload: 'ভিডিও / অডিও নামান',
     ytmAdded: 'ডাউনলোডে যোগ হয়েছে', ytmNeedTrack: 'ডাউনলোড করতে আগে একটি গান, ভিডিও বা প্লেলিস্ট খুলুন',
+    bdix: 'BDIX মিডিয়া', bdixUrlPh: 'BDIX / FTP লিংক দিন (http:// বা ftp://)', bdixOpen: 'খুলুন', bdixSave: '★ সেভ', bdixUp: '↑ পেছনে',
+    bdixEmpty: 'উপরে আপনার ISP-র BDIX বা FTP সার্ভারের লিংক দিয়ে "খুলুন" চাপুন।', bdixPlay: 'প্লে', bdixAdded: 'ডাউনলোড শুরু হয়েছে',
   },
   en: {
     appName: 'Srot',
@@ -96,5 +98,7 @@ window.I18N = {
     ytm: 'YouTube Music', yt: 'YouTube', ytmSection: 'Music & Video',
     ytmDownload: 'Download track', ytDownload: 'Download video / audio',
     ytmAdded: 'Added to downloads', ytmNeedTrack: 'Open a song, video or playlist first to download',
+    bdix: 'BDIX Media', bdixUrlPh: 'Enter BDIX / FTP URL (http:// or ftp://)', bdixOpen: 'Open', bdixSave: '★ Save', bdixUp: '↑ Up',
+    bdixEmpty: 'Enter your ISP BDIX or FTP server URL above and click "Open".', bdixPlay: 'Play', bdixAdded: 'Download started',
   },
 };

@@ -88,7 +88,7 @@ const FILTERS = {
 };
 const CATS = ['video', 'audio', 'document', 'program', 'compressed', 'image', 'other'];
 const STATUS_ORDER = { downloading: 0, connecting: 1, queued: 2, later: 3, paused: 4, error: 5, completed: 6 };
-function matches(d, f) { return (f === 'ytm' || f === 'yt') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
+function matches(d, f) { return (f === 'ytm' || f === 'yt' || f === 'bdix') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
 function visibleItems() {
   const q = S.search.trim().toLowerCase();
   const list = S.items.filter((d) => matches(d, S.filter) && (!q || d.filename.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)));
@@ -119,6 +119,8 @@ function renderSidebar() {
       icon('audio'), h('span', {}, t('ytm'))),
     h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; renderAll(); } },
       icon('video'), h('span', {}, t('yt'))),
+    h('button', { class: 'side-item' + (S.filter === 'bdix' ? ' on' : ''), onclick: () => { S.filter = 'bdix'; renderAll(); } },
+      icon('folder'), h('span', {}, t('bdix'))),
   );
 }
 
@@ -659,17 +661,22 @@ async function syncYtmBounds() {
 }
 function syncYtmPane() {
   const active = isWebFilter();
+  const bdixActive = S.filter === 'bdix';
   $('#ytm-pane').hidden = !active;
-  $('#list-head').hidden = active;
-  $('#list').hidden = active;
-  if (active) {
+  $('#bdix-pane').hidden = !bdixActive;
+  $('#list-head').hidden = active || bdixActive;
+  $('#list').hidden = active || bdixActive;
+  if (active || bdixActive) {
     $('#empty').hidden = true;
     $('#details').hidden = true;
+  }
+  if (active) {
     syncWebControls();
     requestAnimationFrame(() => syncYtmBounds());
   } else {
     api.ytmHide();
   }
+  if (bdixActive) renderBdix();
 }
 $('#ytm-back').onclick = () => api.ytmNav({ mode: S.filter, action: 'back' });
 $('#ytm-fwd').onclick = () => api.ytmNav({ mode: S.filter, action: 'forward' });
@@ -687,6 +694,136 @@ $('#ytm-dl').onclick = async () => {
 };
 new ResizeObserver(() => syncYtmBounds()).observe($('#ytm-host'));
 window.addEventListener('resize', () => syncYtmBounds());
+
+// ---------- BDIX Media Browser ----------
+const bdix = { url: '', history: [], dirs: [], files: [], seq: 0, loading: false, error: '' };
+const PLAYABLE_RE = /\.(mp4|webm|mkv|mov|m4v|mp3|m4a|ogg|aac|wav|flac)(\?|$)/i;
+
+function renderBdixBookmarks() {
+  const list = S.settings.bdixServers || [];
+  const box = $('#bdix-bookmarks');
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((u) => {
+    let label = u;
+    try { label = new URL(u).host; } catch { /* keep */ }
+    return h('div', { class: 'bdix-chip', onclick: () => loadBdix(u) },
+      h('span', { title: u }, label),
+      h('button', {
+        type: 'button',
+        class: 'x',
+        onclick: async (e) => {
+          e.stopPropagation();
+          const next = (S.settings.bdixServers || []).filter((x) => x !== u);
+          const res = await api.saveSettings({ bdixServers: next });
+          S.settings = { ...res.settings, platform: S.settings.platform };
+          renderBdixBookmarks();
+        },
+      }, '×'));
+  }));
+}
+
+function renderBdix() {
+  renderBdixBookmarks();
+  $('#bdix-up').disabled = !bdix.history.length;
+  const st = $('#bdix-status');
+  st.className = 'bdix-status' + (bdix.error ? ' err' : '');
+  st.textContent = bdix.loading ? t('listing') : (bdix.error || bdix.url || '');
+
+  const box = $('#bdix-list');
+  if (!bdix.url && !bdix.loading && !bdix.error) {
+    box.replaceChildren(h('div', { class: 'bdix-empty' }, t('bdixEmpty')));
+    return;
+  }
+  const q = $('#bdix-filter').value.trim().toLowerCase();
+  const dirs = bdix.dirs.filter((d) => !q || d.name.toLowerCase().includes(q));
+  const files = bdix.files.filter((f) => !q || f.name.toLowerCase().includes(q));
+  if (!dirs.length && !files.length && !bdix.loading) {
+    box.replaceChildren(h('div', { class: 'bdix-empty' }, t('noFiles')));
+    return;
+  }
+
+  const rows = [
+    ...dirs.map((d) => h('div', { class: 'bdix-row dir', onclick: () => loadBdix(d.url, true) },
+      h('span', { class: 'ficon cat-other' }, icon('folder')),
+      h('span', { class: 'name', title: d.name }, d.name),
+      h('span', { class: 'meta' }, 'Folder'))),
+    ...files.map((f) => {
+      const canPlay = /^https?:/i.test(f.url) && PLAYABLE_RE.test(f.name);
+      return h('div', { class: 'bdix-row' },
+        h('span', { class: 'ficon cat-' + f.category }, icon(f.category)),
+        h('span', { class: 'name', title: f.name }, f.name),
+        h('span', { class: 'meta' }, fmtSize(f.size)),
+        canPlay ? h('button', {
+          type: 'button',
+          class: 'btn sm',
+          onclick: () => {
+            $('#bdix-player-title').textContent = f.name;
+            $('#bdix-video').src = f.url;
+            $('#bdix-player').hidden = false;
+          },
+        }, '▶ ' + t('bdixPlay')) : null,
+        h('button', {
+          type: 'button',
+          class: 'btn primary sm',
+          onclick: async () => {
+            const dir = await api.dirFor(f.name);
+            const r = await api.add({ url: f.url, filename: f.name, dir, size: f.size, start: true });
+            if (r.ok) toast(t('bdixAdded'));
+            else toast(r.error || 'Error');
+          },
+        }, '↓'));
+    }),
+  ];
+  box.replaceChildren(...rows);
+}
+
+async function loadBdix(url, pushHistory = false) {
+  const target = (url || '').trim();
+  if (!/^(https?|ftp):\/\//i.test(target)) return;
+  if (pushHistory && bdix.url && bdix.url !== target) bdix.history.push(bdix.url);
+  else if (!pushHistory) bdix.history = [];
+  bdix.url = target;
+  $('#bdix-url').value = target;
+  bdix.loading = true;
+  bdix.error = '';
+  renderBdix();
+  const seq = ++bdix.seq;
+  const r = await api.listFolder({ url: target, recursive: false });
+  if (seq !== bdix.seq) return;
+  bdix.loading = false;
+  if (!r.ok) {
+    bdix.error = `${t('listFail')}: ${r.error}`;
+    bdix.dirs = [];
+    bdix.files = [];
+  } else {
+    bdix.url = r.root || target;
+    $('#bdix-url').value = bdix.url;
+    bdix.dirs = r.dirs || [];
+    bdix.files = r.files || [];
+  }
+  renderBdix();
+}
+
+$('#bdix-form').addEventListener('submit', (e) => { e.preventDefault(); loadBdix($('#bdix-url').value); });
+$('#bdix-up').onclick = () => { const prev = bdix.history.pop(); if (prev) loadBdix(prev, false); };
+$('#bdix-filter').addEventListener('input', renderBdix);
+$('#bdix-save').onclick = async () => {
+  const u = $('#bdix-url').value.trim();
+  if (!/^(https?|ftp):\/\//i.test(u)) return;
+  const cur = S.settings.bdixServers || [];
+  if (!cur.includes(u)) {
+    const res = await api.saveSettings({ bdixServers: [...cur, u] });
+    S.settings = { ...res.settings, platform: S.settings.platform };
+    renderBdixBookmarks();
+  }
+};
+$('#bdix-player-close').onclick = () => {
+  const v = $('#bdix-video');
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  $('#bdix-player').hidden = true;
+};
 
 // ---------- boot ----------
 (async () => {

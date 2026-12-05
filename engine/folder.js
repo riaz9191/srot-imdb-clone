@@ -36,7 +36,7 @@ function parseIndex(html, base) {
   return { files, dirs: [...dirs] };
 }
 
-async function listHttp(url, o, depth, root, out, seen) {
+async function listHttp(url, o, depth, root, out, seen, subdirs) {
   if (seen.has(url) || out.length >= MAX_FILES) return;
   seen.add(url);
   const res = await httpFetch(url, { headers: buildHeaders({ referrer: o.referrer, cookies: o.cookies }), signal: o.signal }, o.insecure);
@@ -47,12 +47,18 @@ async function listHttp(url, o, depth, root, out, seen) {
   if (!new URL(base).pathname.endsWith('/')) base = base.replace(/[^/]*$/, ''); // a page like /files/index.html
   if (!root.value) root.value = base;
   const { files, dirs } = parseIndex(await res.text(), base);
+  if (depth === 0 && subdirs) {
+    for (const d of dirs) {
+      const seg = new URL(d).pathname.split('/').filter(Boolean).pop() || d;
+      subdirs.push({ url: d, name: decodeSafe(seg) });
+    }
+  }
   for (const [href, name] of files) {
     if (out.length >= MAX_FILES) break;
     out.push({ url: href, name, rel: relDir(root.value, href), size: null, category: categorize(name) });
   }
   if (o.recursive && depth < o.maxDepth) {
-    for (const d of dirs) await listHttp(d, o, depth + 1, root, out, seen);
+    for (const d of dirs) await listHttp(d, o, depth + 1, root, out, seen, subdirs);
   }
 }
 
@@ -67,6 +73,7 @@ async function listFtp(url, o) {
   const u = new URL(url.endsWith('/') ? url : url + '/');
   const { client, path, done } = await ftpConnect(u.href, o.signal);
   const out = [];
+  const subdirs = [];
   try {
     const walk = async (dir, rel, depth) => {
       const list = await client.list(dir);
@@ -75,6 +82,10 @@ async function listFtp(url, o) {
         if (e.name === '.' || e.name === '..') continue;
         const relPath = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory) {
+          if (depth === 0) {
+            const dirUrl = new URL(relPath.split('/').map(encodeURIComponent).join('/') + '/', u).href;
+            subdirs.push({ url: dirUrl, name: e.name });
+          }
           if (o.recursive && depth < o.maxDepth) await walk(`${dir.replace(/\/$/, '')}/${e.name}`, relPath, depth + 1);
         } else if (e.isFile) {
           const fileUrl = new URL(relPath.split('/').map(encodeURIComponent).join('/'), u).href;
@@ -84,13 +95,13 @@ async function listFtp(url, o) {
     };
     await walk(path, '', 0);
   } finally { done(); }
-  return { root: u.href, files: out };
+  return { root: u.href, files: out, dirs: subdirs };
 }
 
 /**
  * @param {string} url  a folder page or ftp:// folder
  * @param {{recursive?: boolean, maxDepth?: number, insecure?: boolean, signal?: AbortSignal, referrer?: string, cookies?: string}} o
- * @returns {Promise<{root: string, name: string, files: Array<{url, name, rel, size, category}>}>}
+ * @returns {Promise<{root: string, name: string, files: Array<{url, name, rel, size, category}>, dirs: Array<{url, name}>}>}
  */
 async function listFolder(url, o = {}) {
   const opts = { recursive: false, maxDepth: 4, ...o };
@@ -98,9 +109,10 @@ async function listFolder(url, o = {}) {
   if (isFtp(url)) result = await listFtp(url, opts);
   else {
     const out = [];
+    const subdirs = [];
     const root = { value: null };
-    await listHttp(url, opts, 0, root, out, new Set());
-    result = { root: root.value || url, files: out };
+    await listHttp(url, opts, 0, root, out, new Set(), subdirs);
+    result = { root: root.value || url, files: out, dirs: subdirs };
   }
   const segs = new URL(result.root).pathname.split('/').filter(Boolean);
   result.name = segs.length ? decodeSafe(segs[segs.length - 1]) : new URL(result.root).hostname;

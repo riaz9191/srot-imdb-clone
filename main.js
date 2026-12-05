@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS = () => ({
   preventSleep: true,
   insecureTLS: false,
   port: 47149,
+  bdixServers: [],
   schedule: { enabled: false, time: '02:00', stopTime: '', afterDone: 'none' },
 });
 let settings = DEFAULT_SETTINGS();

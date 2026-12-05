@@ -99,6 +99,27 @@
           </div>
           <div class="ytm-host" id="ytm-host"></div>
         </div>
+        <div class="bdix-pane" id="bdix-pane" hidden>
+          <form class="bdix-bar" id="bdix-form" autocomplete="off">
+            <div class="input-icon" style="flex:1"><svg><use href="#i-link"/></svg><input id="bdix-url" type="url" required data-tp="bdixUrlPh"></div>
+            <button type="submit" class="btn primary" id="bdix-go" data-t="bdixOpen"></button>
+            <button type="button" class="btn" id="bdix-save" data-t="bdixSave"></button>
+          </form>
+          <div class="bdix-bookmarks" id="bdix-bookmarks" hidden></div>
+          <div class="bdix-sub">
+            <button type="button" class="btn sm" id="bdix-up" data-t="bdixUp" disabled></button>
+            <div class="bdix-status" id="bdix-status"></div>
+            <div class="search folder-filter"><svg><use href="#i-search"/></svg><input id="bdix-filter" type="search" data-tp="filterPh"></div>
+          </div>
+          <div class="bdix-player" id="bdix-player" hidden>
+            <div class="bdix-player-head">
+              <span id="bdix-player-title"></span>
+              <button type="button" class="icon-btn" id="bdix-player-close"><svg><use href="#i-x"/></svg></button>
+            </div>
+            <video id="bdix-video" controls autoplay></video>
+          </div>
+          <div class="bdix-list" id="bdix-list"></div>
+        </div>
       </main>
     </div>
 
