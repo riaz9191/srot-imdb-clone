@@ -79,6 +79,26 @@
           <button class="btn primary" id="empty-add"><svg><use href="#i-plus"/></svg><span data-t="addUrl"></span></button>
         </div>
         <div class="drop-overlay" id="drop" hidden><div><svg><use href="#i-link"/></svg><span data-t="dropHint"></span></div></div>
+        <div class="ytm-pane" id="ytm-pane" hidden>
+          <div class="ytm-bar">
+            <div class="ytm-nav">
+              <button type="button" class="icon-btn" id="ytm-back" title="Back">←</button>
+              <button type="button" class="icon-btn" id="ytm-fwd" title="Forward">→</button>
+              <button type="button" class="icon-btn" id="ytm-reload" title="Reload">↻</button>
+              <button type="button" class="icon-btn" id="ytm-home" title="YouTube Music"><svg><use href="#i-audio"/></svg></button>
+            </div>
+            <div class="ytm-title" id="ytm-title">YouTube Music</div>
+            <div class="ytm-actions">
+              <select id="ytm-format" class="ytm-format" aria-label="Format">
+                <option value="m4a">M4A (Audio)</option>
+                <option value="mp3">MP3 (ffmpeg)</option>
+                <option value="opus">OPUS</option>
+              </select>
+              <button type="button" class="btn primary" id="ytm-dl"><svg><use href="#i-all"/></svg><span data-t="ytmDownload"></span></button>
+            </div>
+          </div>
+          <div class="ytm-host" id="ytm-host"></div>
+        </div>
       </main>
     </div>
 

@@ -88,7 +88,7 @@ const FILTERS = {
 };
 const CATS = ['video', 'audio', 'document', 'program', 'compressed', 'image', 'other'];
 const STATUS_ORDER = { downloading: 0, connecting: 1, queued: 2, later: 3, paused: 4, error: 5, completed: 6 };
-function matches(d, f) { return f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
+function matches(d, f) { return f === 'ytm' ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
 function visibleItems() {
   const q = S.search.trim().toLowerCase();
   const list = S.items.filter((d) => matches(d, S.filter) && (!q || d.filename.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)));
@@ -114,6 +114,9 @@ function renderSidebar() {
     item('finished', 'finished', t('finished')), item('queue', 'queue', t('queue')),
     h('div', { class: 'side-title' }, t('types')),
     ...CATS.map((c) => item('cat:' + c, c, t(c))),
+    h('div', { class: 'side-title' }, t('ytmSection')),
+    h('button', { class: 'side-item' + (S.filter === 'ytm' ? ' on' : ''), onclick: () => { S.filter = 'ytm'; renderAll(); } },
+      icon('audio'), h('span', {}, t('ytm'))),
   );
 }
 
@@ -268,7 +271,7 @@ function renderStatus() {
     h('span', {}, `v${S.version}`),
   ].filter(Boolean));
 }
-function renderAll() { applyI18n(); renderSidebar(); renderHead(); renderList(); renderDetails(); renderToolbar(); renderStatus(); }
+function renderAll() { applyI18n(); renderSidebar(); renderHead(); renderList(); renderDetails(); renderToolbar(); renderStatus(); syncYtmPane(); }
 
 // ---------- actions ----------
 async function removeSelected(withFile = false) {
@@ -364,7 +367,10 @@ document.addEventListener('drop', (e) => {
 });
 
 // ---------- modals ----------
-function closeModals() { $$('.modal-back').forEach((m) => { m.hidden = true; }); }
+function closeModals() {
+  $$('.modal-back').forEach((m) => { m.hidden = true; });
+  if (S.filter === 'ytm') syncYtmBounds();
+}
 $$('[data-close]').forEach((b) => { b.onclick = closeModals; });
 $$('.modal-back').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) closeModals(); }));
 
@@ -372,6 +378,7 @@ $$('.modal-back').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.
 const add = { probeSeq: 0, extra: {}, nameTouched: false, dirTouched: false, size: null, mime: null };
 function openAdd(o = {}) {
   closeModals();
+  api.ytmHide();
   Object.assign(add, { extra: { referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent }, nameTouched: false, dirTouched: false, size: null, mime: null });
   $('#add-url').value = o.url || '';
   $('#add-name').value = o.filename || '';
@@ -437,6 +444,7 @@ $('#add-later').onclick = () => submitAdd(false);
 const fold = { files: [], chosen: new Set(), seq: 0, root: '' };
 function openFolder(o = {}) {
   closeModals();
+  api.ytmHide();
   Object.assign(fold, { files: [], chosen: new Set(), root: '' });
   $('#folder-url').value = o.url || '';
   $('#folder-status').textContent = '';
@@ -523,6 +531,7 @@ const PANES = [['general', 'sGeneral', 'gear'], ['connection', 'sConnection', 'b
 let draft = null;
 function openSettings(pane = 'general') {
   closeModals();
+  api.ytmHide();
   draft = JSON.parse(JSON.stringify(S.settings));
   $('#saved-msg').textContent = '';
   $('#settings-nav').replaceChildren(...PANES.map(([k, label, ic]) => h('button', {
@@ -612,6 +621,54 @@ function toast(msg, actionLabel, fn) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
+// ---------- YouTube Music ----------
+let ytmCurrent = { url: '', title: 'YouTube Music', canGoBack: false, canGoForward: false };
+function updateYtmState(st) {
+  if (!st) return;
+  ytmCurrent = st;
+  $('#ytm-title').textContent = st.title || 'YouTube Music';
+  $('#ytm-title').title = st.url || '';
+  $('#ytm-back').disabled = !st.canGoBack;
+  $('#ytm-fwd').disabled = !st.canGoForward;
+}
+async function syncYtmBounds() {
+  if (S.filter !== 'ytm' || $$('.modal-back').some((m) => !m.hidden)) return;
+  const host = $('#ytm-host');
+  const r = host.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return;
+  const st = await api.ytmShow({ x: r.left, y: r.top, width: r.width, height: r.height });
+  updateYtmState(st);
+}
+function syncYtmPane() {
+  const active = S.filter === 'ytm';
+  $('#ytm-pane').hidden = !active;
+  $('#list-head').hidden = active;
+  $('#list').hidden = active;
+  if (active) {
+    $('#empty').hidden = true;
+    $('#details').hidden = true;
+    requestAnimationFrame(() => syncYtmBounds());
+  } else {
+    api.ytmHide();
+  }
+}
+$('#ytm-back').onclick = () => api.ytmNav('back');
+$('#ytm-fwd').onclick = () => api.ytmNav('forward');
+$('#ytm-reload').onclick = () => api.ytmNav('reload');
+$('#ytm-home').onclick = () => api.ytmNav('home');
+$('#ytm-dl').onclick = async () => {
+  const url = ytmCurrent.url || '';
+  if (!/[?&](v|list)=/i.test(url) && !/youtu\.be\//i.test(url)) {
+    toast(t('ytmNeedTrack'));
+    return;
+  }
+  const r = await api.ytmDownload({ url, title: ytmCurrent.title, format: $('#ytm-format').value });
+  if (r.ok) toast(t('ytmAdded'));
+  else toast(r.error || 'Error');
+};
+new ResizeObserver(() => syncYtmBounds()).observe($('#ytm-host'));
+window.addEventListener('resize', () => syncYtmBounds());
+
 // ---------- boot ----------
 (async () => {
   const init = await api.init();
@@ -630,6 +687,7 @@ function toast(msg, actionLabel, fn) {
   api.onOpenAdd((o) => openAdd(o));
   api.onClipboardUrl(({ url }) => openAdd({ url, fromClipboard: true }));
   api.onUpdate((u) => { S.update = u; renderStatus(); });
+  api.onYtmState((st) => updateYtmState(st));
 
   window.__demo = { openAdd, openFolder, openSettings, select, saveSettings, closeModals, setProbeCard, S };
 })();

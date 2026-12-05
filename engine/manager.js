@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { Task, probe, downloadedBytes } = require('./task');
+const { YtTask } = require('./ytm');
 const { SUPPORTED } = require('./net');
 const { listFolder } = require('./folder');
 const { categorize, uniqueName, sanitizeFilename, sleep } = require('./util');
@@ -34,9 +35,10 @@ class Manager extends EventEmitter {
    * @param {string} o.stateFile  where the download list is saved
    * @param {() => object} o.getSettings  live settings (maxActive, connections…)
    */
-  constructor({ stateFile, getSettings }) {
+  constructor({ stateFile, binDir, getSettings }) {
     super();
     this.stateFile = stateFile;
+    this.binDir = binDir;
     this.getSettings = getSettings;
     this.items = [];
     this.tasks = new Map();
@@ -124,6 +126,30 @@ class Manager extends EventEmitter {
     return d;
   }
 
+  /** Add a YouTube Music audio download handled by YtTask (yt-dlp). */
+  addYtm({ url, title, format = 'm4a', dir }) {
+    if (!/^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\//i.test(url || '')) throw new Error('invalid youtube url');
+    const fmt = ['m4a', 'mp3', 'opus'].includes(format) ? format : 'm4a';
+    const cleanTitle = (title || 'YouTube Music').replace(/\s*-\s*YouTube Music$/i, '').trim() || 'YouTube Music';
+    const name = sanitizeFilename(`${cleanTitle}.${fmt}`);
+    const d = {
+      id: crypto.randomUUID(),
+      url, filename: name, dir,
+      size: null, downloadedBytes: 0, resumable: false, segments: [],
+      status: 'queued', error: null,
+      connections: 1,
+      category: 'audio',
+      ytmFormat: fmt,
+      addedAt: Date.now(), completedAt: null,
+      referrer: 'https://music.youtube.com/', cookies: null, userAgent: null, mime: null,
+    };
+    this.items.unshift(d);
+    this.save();
+    this.pump();
+    this.emit('changed');
+    return d;
+  }
+
   activeCount() { return this.tasks.size; }
 
   /** Start queued items while there are free slots. */
@@ -139,7 +165,9 @@ class Manager extends EventEmitter {
 
   startTask(d) {
     if (this.tasks.has(d.id) || d.status === 'completed') return;
-    const task = new Task(d, this.limiter, { insecure: !!this.getSettings().insecureTLS });
+    const task = d.ytmFormat
+      ? new YtTask(d, { binDir: this.binDir })
+      : new Task(d, this.limiter, { insecure: !!this.getSettings().insecureTLS });
     this.tasks.set(d.id, task);
     this.speeds.set(d.id, { last: 0, speed: 0 });
     task.on('end', () => {
@@ -234,7 +262,7 @@ class Manager extends EventEmitter {
   publicItem(d) {
     const o = {};
     for (const k of PUBLIC_FIELDS) o[k] = d[k];
-    o.downloaded = downloadedBytes(d);
+    o.downloaded = d.ytmFormat ? (d.downloadedBytes || 0) : downloadedBytes(d);
     const sp = this.speeds.get(d.id);
     o.speed = sp ? sp.speed : 0;
     o.eta = o.speed > 0 && d.size ? (d.size - o.downloaded) / o.speed : null;

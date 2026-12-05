@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -38,18 +38,43 @@ jobs:
         run: |
           if ("${{ github.ref_type }}" -eq "tag") {
             $tag = "${{ github.ref_name }}"
-          } else {
+            $pre = "false"
+            $latest = "true"
+            $suffix = ""
+          } elseif ("${{ github.ref_name }}" -eq "main") {
             $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
             $tag = "v$ver"
+            $pre = "false"
+            $latest = "true"
+            $suffix = ""
+          } else {
+            $safe = "${{ github.ref_name }}" -replace '[^a-zA-Z0-9._-]', '-'
+            $tag = "preview-$safe"
+            $pre = "true"
+            $latest = "false"
+            $suffix = "-$safe"
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "make_latest=$latest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "suffix=$suffix" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+      - name: Rename files for branch preview
+        if: steps.meta.outputs.suffix != ''
+        shell: pwsh
+        run: |
+          $s = "${{ steps.meta.outputs.suffix }}"
+          Move-Item dist/Srot-Setup.exe "dist/Srot-Setup$s.exe"
+          Move-Item dist/Srot-Portable.exe "dist/Srot-Portable$s.exe"
+          Move-Item dist/srot-extension.zip "dist/srot-extension$s.zip"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: স্রোত ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: true
           files: |
-            dist/Srot-Setup.exe
-            dist/Srot-Portable.exe
-            dist/srot-extension.zip
+            dist/Srot-Setup*.exe
+            dist/Srot-Portable*.exe
+            dist/srot-extension*.zip

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, clipboard, Notification, nativeImage, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, Tray, Menu, clipboard, Notification, nativeImage, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -15,6 +15,7 @@ const ICONS = !!process.env.SROT_ICONS;
 if (DEMO) app.setPath('userData', path.join(app.getPath('temp'), 'srot-demo-' + Date.now()));
 
 let win = null;
+let ytmView = null;
 let tray = null;
 let manager = null;
 let quitting = false;
@@ -100,6 +101,40 @@ function showWindow() {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function ytmState() {
+  if (!ytmView || ytmView.webContents.isDestroyed()) {
+    return { url: 'https://music.youtube.com/', title: 'YouTube Music', canGoBack: false, canGoForward: false };
+  }
+  const wc = ytmView.webContents;
+  return {
+    url: wc.getURL() || 'https://music.youtube.com/',
+    title: wc.getTitle() || 'YouTube Music',
+    canGoBack: wc.navigationHistory.canGoBack(),
+    canGoForward: wc.navigationHistory.canGoForward(),
+  };
+}
+
+function ensureYtmView() {
+  if (ytmView && !ytmView.webContents.isDestroyed()) return ytmView;
+  ytmView = new WebContentsView({
+    webPreferences: {
+      partition: 'persist:ytm',
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  const wc = ytmView.webContents;
+  wc.userAgent = wc.userAgent.replace(/\sElectron\/\S+/g, '');
+  wc.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  const pushState = () => send('ytm-state', ytmState());
+  wc.on('did-navigate', pushState);
+  wc.on('did-navigate-in-page', pushState);
+  wc.on('page-title-updated', pushState);
+  wc.loadURL('https://music.youtube.com');
+  return ytmView;
 }
 
 function openAddPopup(payload) {
@@ -341,6 +376,46 @@ function registerIpc() {
   ipcMain.handle('copy', (_e, text) => clipboard.writeText(text));
   ipcMain.handle('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
   ipcMain.handle('open-path', (_e, p) => shell.openPath(p));
+  ipcMain.handle('ytm-show', (_e, bounds) => {
+    if (!win || win.isDestroyed()) return ytmState();
+    const view = ensureYtmView();
+    if (!win.contentView.children.includes(view)) win.contentView.addChildView(view);
+    view.setBounds({
+      x: Math.max(0, Math.round(bounds.x)),
+      y: Math.max(0, Math.round(bounds.y)),
+      width: Math.max(0, Math.round(bounds.width)),
+      height: Math.max(0, Math.round(bounds.height)),
+    });
+    view.setVisible(true);
+    return ytmState();
+  });
+  ipcMain.handle('ytm-hide', () => {
+    if (ytmView && !ytmView.webContents.isDestroyed()) ytmView.setVisible(false);
+  });
+  ipcMain.handle('ytm-nav', (_e, action) => {
+    if (!ytmView || ytmView.webContents.isDestroyed()) return;
+    const wc = ytmView.webContents;
+    if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+    else if (action === 'reload') wc.reload();
+    else if (action === 'home') wc.loadURL('https://music.youtube.com');
+  });
+  ipcMain.handle('ytm-download', (_e, { url, title, format } = {}) => {
+    try {
+      const st = ytmState();
+      const targetUrl = url || st.url;
+      const targetTitle = title || st.title;
+      const d = manager.addYtm({
+        url: targetUrl,
+        title: targetTitle,
+        format: format || 'm4a',
+        dir: dirFor('song.' + (format || 'm4a')),
+      });
+      return { ok: true, id: d.id };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
   ipcMain.handle('check-update', () => checkUpdate());
 }
 
@@ -354,7 +429,11 @@ else {
     app.setAppUserModelId('io.github.srot');
     loadSettings();
     if (DEMO) settings.downloadDir = 'C:\\Users\\Rahim\\Downloads\\Srot';
-    manager = new Manager({ stateFile: path.join(app.getPath('userData'), 'downloads.json'), getSettings: () => settings });
+    manager = new Manager({
+      stateFile: path.join(app.getPath('userData'), 'downloads.json'),
+      binDir: path.join(app.getPath('userData'), 'bin'),
+      getSettings: () => settings,
+    });
     manager.setSpeedLimit(settings.speedLimitKB);
     if (DEMO) require('./scripts/demo').seed(manager);
 

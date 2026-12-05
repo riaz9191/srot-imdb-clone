@@ -309,6 +309,16 @@ input, select { user-select: text; }
 .inline-check { border-bottom: 0; padding: 4px 0; }
 .folder-status { font-size: 13px; color: var(--text-2); min-height: 20px; margin: 6px 0; }
 .folder-status.err { color: var(--err); }
+
+/* ---------- YouTube Music ---------- */
+.ytm-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg); }
+.ytm-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.ytm-nav { display: flex; align-items: center; gap: 4px; }
+.ytm-nav .icon-btn { width: 32px; height: 32px; font-size: 15px; font-weight: 600; }
+.ytm-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--text-2); padding: 0 6px; }
+.ytm-actions { display: flex; align-items: center; gap: 8px; }
+.ytm-format { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); outline: none; }
+.ytm-host { flex: 1; min-height: 0; position: relative; background: #030303; }
 .folder-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .folder-filter { flex: 1; width: auto; }
 .folder-list { flex: 1; min-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }

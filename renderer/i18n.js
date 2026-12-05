@@ -45,6 +45,7 @@ window.I18N = {
     listing: 'ফোল্ডার পড়া হচ্ছে…', listFail: 'ফোল্ডার পড়া যায়নি', noFiles: 'এই ফোল্ডারে কোনো ফাইল পাওয়া যায়নি', truncated: '(প্রথম ৫০০০টি দেখানো হচ্ছে)',
     addSelected: 'বাছাই করাগুলো নামান', addedN: 'টি ডাউনলোড যোগ হয়েছে',
     insecureTLS: 'HTTPS সার্টিফিকেট ত্রুটি উপেক্ষা করুন (কিছু BDIX সার্ভারের জন্য দরকার)',
+    ytm: 'YouTube Music', ytmSection: 'মিউজিক স্ট্রিমিং', ytmDownload: 'গানটি নামান', ytmAdded: 'YouTube Music গান ডাউনলোডে যোগ হয়েছে', ytmNeedTrack: 'ডাউনলোড করতে আগে একটি গান বা প্লেলিস্ট খুলুন',
   },
   en: {
     appName: 'Srot',
@@ -90,5 +91,6 @@ window.I18N = {
     listing: 'Reading folder…', listFail: 'Could not read the folder', noFiles: 'No files found in this folder', truncated: '(showing the first 5000)',
     addSelected: 'Download selected', addedN: ' downloads added',
     insecureTLS: 'Ignore HTTPS certificate errors (needed for some BDIX servers)',
+    ytm: 'YouTube Music', ytmSection: 'Music streaming', ytmDownload: 'Download track', ytmAdded: 'YouTube Music track added to downloads', ytmNeedTrack: 'Open a song or playlist first to download',
   },
 };
