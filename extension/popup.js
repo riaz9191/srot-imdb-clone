@@ -23,6 +23,9 @@ function nameOf(url) {
   const cb = document.getElementById('intercept');
   cb.checked = st.intercept;
   cb.onchange = () => msg({ type: 'set', values: { intercept: cb.checked } });
+  const scb = document.getElementById('silent');
+  scb.checked = !!st.silent;
+  scb.onchange = () => msg({ type: 'set', values: { silent: scb.checked } });
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const list = await msg({ type: 'media', tabId: tab.id });

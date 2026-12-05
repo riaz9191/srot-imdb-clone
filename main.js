@@ -1,11 +1,14 @@
 'use strict';
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, Tray, Menu, clipboard, Notification, nativeImage, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, Tray, Menu, clipboard, Notification, nativeImage, powerSaveBlocker, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { exec } = require('child_process');
 const { Manager } = require('./engine/manager');
 const { attachYtmAdblock } = require('./engine/ytm-adblock');
+const { grabSite } = require('./engine/grabber');
+const { listPlaylist, convertToMp3 } = require('./engine/ytm');
+const { setProxy } = require('./engine/net');
 const { CATEGORY_FOLDERS, categorize, looksDownloadable } = require('./engine/util');
 
 const REPO = 'riaz9191/srot';
@@ -16,7 +19,8 @@ const ICONS = !!process.env.SROT_ICONS;
 if (DEMO) app.setPath('userData', path.join(app.getPath('temp'), 'srot-demo-' + Date.now()));
 
 let win = null;
-const webViews = { ytm: null, yt: null };
+let widgetWin = null;
+const webViews = { ytm: null, yt: null, movies: null };
 let activeWebMode = 'ytm';
 let tray = null;
 let manager = null;
@@ -38,10 +42,13 @@ const DEFAULT_SETTINGS = () => ({
   speedLimitKB: 0,
   clipboard: true,
   closeToTray: true,
+  launchOnStartup: false,
   notify: true,
   browserIntegration: true,
   preventSleep: true,
   insecureTLS: false,
+  proxyUrl: '',
+  customUserAgent: '',
   port: 47149,
   schedule: { enabled: false, time: '02:00', stopTime: '', afterDone: 'none' },
 });
@@ -87,7 +94,7 @@ function createWindow() {
   });
   win.removeMenu();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => { if (!SHOTS) win.show(); });
+  win.once('ready-to-show', () => { if (!SHOTS && !process.argv.includes('--hidden')) win.show(); });
   win.on('close', (e) => {
     if (!quitting && settings.closeToTray && tray) { e.preventDefault(); win.hide(); }
   });
@@ -103,6 +110,37 @@ function showWindow() {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (channel === 'progress' && widgetWin && !widgetWin.isDestroyed()) widgetWin.webContents.send(channel, payload);
+}
+
+function toggleWidget() {
+  if (widgetWin && !widgetWin.isDestroyed()) {
+    widgetWin.close();
+    widgetWin = null;
+    return false;
+  }
+  const wa = screen.getPrimaryDisplay().workArea;
+  widgetWin = new BrowserWindow({
+    width: 230,
+    height: 54,
+    x: wa.x + wa.width - 246,
+    y: wa.y + wa.height - 70,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    icon: iconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  widgetWin.loadFile(path.join(__dirname, 'renderer', 'widget.html'));
+  widgetWin.on('closed', () => { widgetWin = null; });
+  return true;
 }
 
 const WEB_MODES = {
@@ -202,6 +240,7 @@ function createTray() {
   const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: bn() ? 'স্রোত খুলুন' : 'Open Srot', click: showWindow },
     { label: bn() ? 'নতুন ডাউনলোড…' : 'Add URL…', click: () => { showWindow(); send('open-add', {}); } },
+    { label: bn() ? 'ভাসমান উইজেট' : 'Floating Drop Widget', click: toggleWidget },
     { type: 'separator' },
     { label: bn() ? 'সব থামান' : 'Pause all', click: () => manager.pauseAll() },
     { type: 'separator' },
@@ -253,7 +292,16 @@ function startBridge() {
         try {
           const o = JSON.parse(body);
           if (!/^(https?|ftp):\/\//i.test(o.url || '')) return reply(400, { error: 'bad url' });
-          openAddPopup({ url: o.url, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent, filename: o.filename, fromBrowser: true });
+          if (o.silent) {
+            let fname = o.filename;
+            if (!fname) {
+              try { fname = decodeURIComponent(new URL(o.url).pathname.split('/').pop()) || 'download'; } catch { fname = 'download'; }
+            }
+            manager.add({ url: o.url, filename: fname, dir: dirFor(fname), start: true, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent });
+            notify(settings.lang === 'bn' ? 'ডাউনলোড শুরু হয়েছে' : 'Download started', fname);
+          } else {
+            openAddPopup({ url: o.url, referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent, filename: o.filename, fromBrowser: true });
+          }
           reply(200, { ok: true });
         } catch { reply(400, { error: 'bad json' }); }
       });
@@ -341,6 +389,16 @@ function registerIpc() {
       return { ok: true, ...r, dir: path.join(settings.downloadDir, r.name.replace(/[<>:"/\\|?*]/g, '_')) };
     } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'timeout' : (e.cause?.code ? `${e.message} (${e.cause.code})` : e.message) }; }
   });
+  ipcMain.handle('grab-site', async (_e, { url }) => {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const r = await grabSite(url, { insecure: !!settings.insecureTLS, signal: ctrl.signal });
+        return { ok: true, ...r };
+      } finally { clearTimeout(t); }
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('add-many', (_e, { files, dir, keepFolders, start, connections }) => {
     const list = files.map((f) => ({
       url: f.url,
@@ -352,6 +410,28 @@ function registerIpc() {
   });
   ipcMain.handle('add', (_e, o) => {
     try { manager.add(o); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('find-duplicate', (_e, o) => {
+    const d = manager.findDuplicate(o);
+    return d ? manager.publicItem(d) : null;
+  });
+  ipcMain.handle('refresh-url', (_e, { id, url }) => {
+    try { manager.refreshUrl(id, url); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('hash-file', async (_e, { id, algo = 'sha256' } = {}) => {
+    const d = manager.get(id);
+    if (!d) return { ok: false, error: 'not found' };
+    const full = path.join(d.dir, d.filename);
+    if (!fs.existsSync(full)) return { ok: false, error: 'file missing' };
+    const a = algo === 'md5' ? 'md5' : 'sha256';
+    const hash = await new Promise((resolve, reject) => {
+      const h = require('crypto').createHash(a);
+      const s = fs.createReadStream(full);
+      s.on('data', (c) => h.update(c));
+      s.on('end', () => resolve(h.digest('hex')));
+      s.on('error', reject);
+    });
+    return { ok: true, hash, algo: a };
   });
   ipcMain.handle('action', async (_e, { action, ids = [], deleteFile }) => {
     for (const id of ids) {
@@ -378,11 +458,19 @@ function registerIpc() {
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('show-main', () => showWindow());
+  ipcMain.handle('toggle-widget', () => toggleWidget());
+  ipcMain.handle('widget-drop-url', (_e, url) => {
+    if (/^(https?|ftp):\/\//i.test(url || '')) openAddPopup({ url, fromBrowser: false });
+  });
   ipcMain.handle('save-settings', (_e, s) => {
     const portChanged = s.port && s.port !== settings.port;
     settings = { ...settings, ...s, schedule: { ...settings.schedule, ...(s.schedule || {}) } };
     saveSettings();
+    if ('launchOnStartup' in s && !DEMO) {
+      try { app.setLoginItemSettings({ openAtLogin: !!settings.launchOnStartup, args: ['--hidden'] }); } catch { /* ignore */ }
+    }
     manager.setSpeedLimit(settings.speedLimitKB);
+    setProxy(settings.proxyUrl);
     manager.pump();
     tray?.rebuild?.();
     return { settings, restartNeeded: !!portChanged };
@@ -443,6 +531,30 @@ function registerIpc() {
       return { ok: false, error: e.message };
     }
   });
+  ipcMain.handle('ytm-playlist', async (_e, { url }) => {
+    try {
+      const r = await listPlaylist(url, path.join(app.getPath('userData'), 'bin'));
+      return { ok: true, ...r };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('ytm-download-many', (_e, { entries, format }) => {
+    const fmt = format || 'm4a';
+    const ext = fmt.startsWith('mp4') ? 'mp4' : fmt;
+    const dir = dirFor('media.' + ext);
+    let n = 0;
+    for (const e of entries || []) {
+      try { manager.addYtm({ url: e.url, title: e.title, format: fmt, dir }); n++; } catch { /* skip */ }
+    }
+    return { ok: true, added: n };
+  });
+  ipcMain.handle('convert-mp3', async (_e, { id }) => {
+    const d = manager.get(id);
+    if (!d) return { ok: false, error: 'not found' };
+    try {
+      const out = await convertToMp3(path.join(d.dir, d.filename), path.join(app.getPath('userData'), 'bin'));
+      return { ok: true, outName: path.basename(out) };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('check-update', () => checkUpdate());
 }
 
@@ -455,6 +567,7 @@ else {
     if (ICONS) return require('./scripts/make-icons')(app);
     app.setAppUserModelId('io.github.srot');
     loadSettings();
+    setProxy(settings.proxyUrl);
     if (DEMO) settings.downloadDir = 'C:\\Users\\Rahim\\Downloads\\Srot';
     manager = new Manager({
       stateFile: path.join(app.getPath('userData'), 'downloads.json'),
@@ -462,6 +575,7 @@ else {
       getSettings: () => settings,
     });
     manager.setSpeedLimit(settings.speedLimitKB);
+    setProxy(settings.proxyUrl);
     if (DEMO) require('./scripts/demo').seed(manager);
 
     manager.on('progress', (p) => { send('progress', p); updatePowerBlock(); });

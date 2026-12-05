@@ -5,18 +5,28 @@
  * through basic-ftp (REST offsets give FTP the same multi-connection resume).
  */
 const { PassThrough } = require('stream');
-const { fetch: undiciFetch, Agent } = require('undici');
+const { fetch: undiciFetch, Agent, ProxyAgent } = require('undici');
 const ftp = require('basic-ftp');
 const { pickFilename } = require('./util');
 
 const strictAgent = new Agent({ connect: { timeout: 20000 } });
 const looseAgent = new Agent({ connect: { timeout: 20000, rejectUnauthorized: false } });
+let proxyAgent = null;
+let proxyUrlStr = '';
+
+function setProxy(url) {
+  const next = (url || '').trim();
+  if (next === proxyUrlStr) return;
+  proxyUrlStr = next;
+  proxyAgent = next ? new ProxyAgent(next) : null;
+}
 
 const isFtp = (url) => /^ftp:\/\//i.test(url);
 const SUPPORTED = /^(https?|ftp):\/\/\S+$/i;
 
 function httpFetch(url, opts = {}, insecure = false) {
-  return undiciFetch(url, { redirect: 'follow', ...opts, dispatcher: insecure ? looseAgent : strictAgent });
+  const dispatcher = proxyAgent || (insecure ? looseAgent : strictAgent);
+  return undiciFetch(url, { redirect: 'follow', ...opts, dispatcher });
 }
 
 function ftpParts(url) {
@@ -70,4 +80,4 @@ async function* ftpRange(url, start, signal) {
   }
 }
 
-module.exports = { httpFetch, isFtp, ftpConnect, ftpProbe, ftpRange, SUPPORTED };
+module.exports = { httpFetch, setProxy, isFtp, ftpConnect, ftpProbe, ftpRange, SUPPORTED };

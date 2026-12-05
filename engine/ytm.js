@@ -192,4 +192,35 @@ class YtTask extends EventEmitter {
   }
 }
 
-module.exports = { YtTask, ensureYtDlp, findBinary };
+async function listPlaylist(url, binDir) {
+  const ytdlp = await ensureYtDlp(binDir);
+  const raw = await new Promise((resolve, reject) => {
+    execFile(ytdlp, ['--flat-playlist', '--dump-single-json', '--no-warnings', url], { maxBuffer: 20 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) reject(new Error((stderr || err.message).trim().split(/\r?\n/).pop()));
+      else resolve(stdout);
+    });
+  });
+  const data = JSON.parse(raw);
+  const entries = (data.entries || []).filter(Boolean).map((e) => ({
+    url: e.url && /^https?:/.test(e.url) ? e.url : `https://www.youtube.com/watch?v=${e.id}`,
+    title: e.title || e.id || 'Track',
+    duration: e.duration || null,
+  }));
+  return { title: data.title || 'Playlist', entries };
+}
+
+async function convertToMp3(inputPath, binDir) {
+  const ffmpeg = await findBinary('ffmpeg', binDir);
+  if (!ffmpeg) throw new Error('MP3 রূপান্তরের জন্য ffmpeg প্রয়োজন।');
+  const parsed = path.parse(inputPath);
+  const outPath = path.join(parsed.dir, `${parsed.name}.mp3`);
+  await new Promise((resolve, reject) => {
+    execFile(ffmpeg, ['-y', '-i', inputPath, '-vn', '-ab', '192k', outPath], { windowsHide: true }, (err, _so, stderr) => {
+      if (err) reject(new Error((stderr || err.message).trim().split(/\r?\n/).pop()));
+      else resolve();
+    });
+  });
+  return outPath;
+}
+
+module.exports = { YtTask, ensureYtDlp, findBinary, listPlaylist, convertToMp3 };

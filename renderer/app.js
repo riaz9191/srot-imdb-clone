@@ -88,7 +88,7 @@ const FILTERS = {
 };
 const CATS = ['video', 'audio', 'document', 'program', 'compressed', 'image', 'other'];
 const STATUS_ORDER = { downloading: 0, connecting: 1, queued: 2, later: 3, paused: 4, error: 5, completed: 6 };
-function matches(d, f) { return (f === 'ytm' || f === 'yt') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
+function matches(d, f) { return ['ytm', 'yt', 'library', 'analytics', 'grabber'].includes(f) ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
 function visibleItems() {
   const q = S.search.trim().toLowerCase();
   const list = S.items.filter((d) => matches(d, S.filter) && (!q || d.filename.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)));
@@ -119,6 +119,13 @@ function renderSidebar() {
       icon('audio'), h('span', {}, t('ytm'))),
     h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; renderAll(); } },
       icon('video'), h('span', {}, t('yt'))),
+    h('div', { class: 'side-title' }, t('proSection')),
+    h('button', { class: 'side-item' + (S.filter === 'library' ? ' on' : ''), onclick: () => { S.filter = 'library'; renderAll(); } },
+      icon('audio'), h('span', {}, t('library'))),
+    h('button', { class: 'side-item' + (S.filter === 'analytics' ? ' on' : ''), onclick: () => { S.filter = 'analytics'; renderAll(); } },
+      icon('active'), h('span', {}, t('analytics'))),
+    h('button', { class: 'side-item' + (S.filter === 'grabber' ? ' on' : ''), onclick: () => { S.filter = 'grabber'; renderAll(); } },
+      icon('globe'), h('span', {}, t('grabber'))),
   );
 }
 
@@ -210,6 +217,25 @@ function onRowDouble(id) {
 const selectedItems = () => S.items.filter((d) => S.selected.has(d.id));
 
 // ---------- details ----------
+const speedHistory = new Map();
+function makeSpeedGraph(id) {
+  const hist = speedHistory.get(id) || [];
+  if (hist.length < 2) return null;
+  const w = 260, ht = 38;
+  const max = Math.max(1, ...hist);
+  const pts = hist.map((v, i) => `${((i / (hist.length - 1)) * w).toFixed(1)},${(ht - 3 - ((v / max) * (ht - 6))).toFixed(1)}`).join(' ');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${ht}`);
+  svg.style.cssText = 'width:100%;height:38px;margin-top:8px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line)';
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  poly.setAttribute('fill', 'none');
+  poly.setAttribute('stroke', 'var(--brand)');
+  poly.setAttribute('stroke-width', '2');
+  poly.setAttribute('points', pts);
+  svg.append(poly);
+  return svg;
+}
+
 function renderDetails() {
   const box = $('#details');
   const sel = selectedItems();
@@ -243,8 +269,31 @@ function renderDetails() {
       h('div', { class: 'big-stats' },
         h('div', {}, h('span', {}, t('colSpeed')), h('strong', {}, d.status === 'downloading' ? fmtSpeed(d.speed) : '—')),
         h('div', {}, h('span', {}, t('colEta')), h('strong', {}, d.status === 'downloading' ? fmtEta(d.eta) : '—')),
-        h('div', {}, h('span', {}, t('colSize')), h('strong', {}, fmtSize(d.size))))),
+        h('div', {}, h('span', {}, t('colSize')), h('strong', {}, fmtSize(d.size)))),
+      d.status === 'downloading' ? makeSpeedGraph(d.id) : null,
+      d.status === 'completed' ? makeHashBar(d) : null),
   );
+}
+function makeHashBar(d) {
+  const algo = h('select', { class: 'ytm-format', style: 'height:30px;font-size:12px' }, h('option', { value: 'sha256' }, 'SHA256'), h('option', { value: 'md5' }, 'MD5'));
+  const exp = h('input', { placeholder: t('hashPh'), style: 'flex:1;min-width:0;height:30px;padding:0 8px;border-radius:7px;border:1px solid var(--line-strong);background:var(--panel-2);font-size:12px' });
+  const out = h('span', { style: 'font-size:12px;color:var(--text-2);word-break:break-all;user-select:text' });
+  const btn = h('button', {
+    type: 'button',
+    class: 'btn sm',
+    onclick: async () => {
+      btn.disabled = true;
+      out.textContent = '…';
+      const r = await api.hashFile({ id: d.id, algo: algo.value });
+      btn.disabled = false;
+      if (!r.ok) { out.textContent = r.error; return; }
+      const want = exp.value.trim().toLowerCase();
+      out.textContent = want ? `${r.hash} (${want === r.hash ? t('hashMatch') : t('hashMismatch')})` : r.hash;
+      out.style.color = want ? (want === r.hash ? 'var(--ok)' : 'var(--err)') : 'var(--text-2)';
+    },
+  }, t('hashVerify'));
+  return h('div', { style: 'margin-top:10px;display:flex;flex-direction:column;gap:6px' },
+    h('div', { class: 'hrow' }, algo, exp, btn), out);
 }
 
 // ---------- toolbar & status ----------
@@ -270,6 +319,7 @@ function renderStatus() {
     h('span', { class: 'st' }, icon('bolt'), `${t('limit')}: ${lim}`),
     h('span', { class: 'grow' }, sel > 1 ? `${num(sel)}${t('selected')}` : ''),
     S.update ? h('a', { onclick: () => api.openExternal(S.update.url) }, `${t('updateAvail')}: v${S.update.version}`) : null,
+    h('button', { type: 'button', class: 'btn sm', style: 'height:22px;padding:0 8px;font-size:11.5px', onclick: () => api.toggleWidget() }, 'Widget'),
     h('span', {}, `v${S.version}`),
   ].filter(Boolean));
 }
@@ -285,6 +335,7 @@ async function removeSelected(withFile = false) {
 }
 $('#btn-add').onclick = () => openAdd();
 $('#btn-folder').onclick = () => openFolder();
+$('#btn-bulk').onclick = () => openBulk();
 $('#empty-add').onclick = () => openAdd();
 $('#btn-resume').onclick = () => api.action('resume', [...S.selected]);
 $('#btn-pause').onclick = () => api.action('pause', [...S.selected]);
@@ -317,9 +368,14 @@ function showCtx(x, y) {
   const ids = sel.map((d) => d.id);
   const kids = [];
   if (one && one.status === 'completed') kids.push(item('other', t('open'), () => api.open(one.id)));
+  if (one && one.status === 'completed' && one.category === 'video') kids.push(item('audio', t('convertMp3'), async () => {
+    const r = await api.convertMp3({ id: one.id });
+    toast(r.ok ? `${t('mp3Done')}: ${r.outName}` : r.error);
+  }));
   if (one) kids.push(item('folder', t('openFolder'), () => api.open(one.id, true)));
   if (sel.some((d) => ['paused', 'error', 'later', 'queued'].includes(d.status))) kids.push(item('play', t('resume'), () => api.action('resume', ids)));
   if (sel.some((d) => ['downloading', 'connecting', 'queued', 'later'].includes(d.status))) kids.push(item('pause', t('pause'), () => api.action('pause', ids)));
+  if (one && one.status !== 'completed' && !['downloading', 'connecting'].includes(one.status)) kids.push(item('link', t('refreshUrl'), () => openRefreshUrl(one)));
   kids.push(item('unfinished', t('restart'), () => api.action('restart', ids)));
   if (one) kids.push(item('link', t('copyLink'), () => api.copy(one.url)));
   kids.push(h('hr'));
@@ -377,11 +433,11 @@ $$('[data-close]').forEach((b) => { b.onclick = closeModals; });
 $$('.modal-back').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) closeModals(); }));
 
 // Add dialog
-const add = { probeSeq: 0, extra: {}, nameTouched: false, dirTouched: false, size: null, mime: null };
+const add = { probeSeq: 0, extra: {}, nameTouched: false, dirTouched: false, size: null, mime: null, dupConfirmed: false };
 function openAdd(o = {}) {
   closeModals();
   api.ytmHide();
-  Object.assign(add, { extra: { referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent }, nameTouched: false, dirTouched: false, size: null, mime: null });
+  Object.assign(add, { extra: { referrer: o.referrer, cookies: o.cookies, userAgent: o.userAgent }, nameTouched: false, dirTouched: false, size: null, mime: null, dupConfirmed: false });
   $('#add-url').value = o.url || '';
   $('#add-name').value = o.filename || '';
   $('#add-dir').value = S.settings.downloadDir;
@@ -432,12 +488,66 @@ async function runProbe(presetName) {
 async function submitAdd(start) {
   const form = $('#add-form');
   if (!form.reportValidity()) return;
-  const r = await api.add({
+  const payload = {
     url: $('#add-url').value.trim(), filename: $('#add-name').value.trim(), dir: $('#add-dir').value.trim(),
     connections: Number($('#add-conn').value), start, size: add.size, mime: add.mime, ...add.extra,
-  });
+  };
+  if (!add.dupConfirmed) {
+    const dup = await api.findDuplicate(payload);
+    if (dup) {
+      add.dupConfirmed = true;
+      const src = $('#add-source');
+      src.textContent = `${t('dupWarn')} (${dup.filename})`;
+      src.hidden = false;
+      return;
+    }
+  }
+  const r = await api.add(payload);
   if (r.ok) closeModals(); else toast(r.error);
 }
+let refreshTargetId = null;
+function openRefreshUrl(d) {
+  closeModals();
+  api.ytmHide();
+  refreshTargetId = d.id;
+  $('#refresh-url').value = d.url || '';
+  $('#refresh-modal').hidden = false;
+  setTimeout(() => $('#refresh-url').focus(), 30);
+}
+$('#refresh-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!refreshTargetId) return;
+  const r = await api.refreshUrl({ id: refreshTargetId, url: $('#refresh-url').value.trim() });
+  if (r.ok) closeModals(); else toast(r.error);
+});
+
+function openBulk() {
+  closeModals();
+  api.ytmHide();
+  $('#bulk-urls').value = '';
+  $('#bulk-dir').value = S.settings.downloadDir;
+  $('#bulk-modal').hidden = false;
+  setTimeout(() => $('#bulk-urls').focus(), 30);
+}
+$('#bulk-file').addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  if (f) $('#bulk-urls').value = await f.text();
+  e.target.value = '';
+});
+$('#bulk-browse').onclick = async () => { const d = await api.chooseDir($('#bulk-dir').value); if (d) $('#bulk-dir').value = d; };
+async function submitBulk(start) {
+  const lines = $('#bulk-urls').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => /^(https?|ftp):\/\/\S+$/i.test(s));
+  if (!lines.length) { $('#bulk-urls').reportValidity(); return; }
+  const files = lines.map((u) => {
+    let name = 'download';
+    try { name = decodeURIComponent(new URL(u).pathname.split('/').pop()) || 'download'; } catch { /* keep */ }
+    return { url: u, name };
+  });
+  const r = await api.addMany({ files, dir: $('#bulk-dir').value.trim(), keepFolders: false, start });
+  if (r.ok) { closeModals(); toast(`${num(r.added)}${t('addedN')}`); }
+}
+$('#bulk-form').addEventListener('submit', (e) => { e.preventDefault(); submitBulk(true); });
+$('#bulk-later').onclick = () => submitBulk(false);
 $('#add-form').addEventListener('submit', (e) => { e.preventDefault(); submitAdd(true); });
 $('#add-later').onclick = () => submitAdd(false);
 
@@ -561,7 +671,7 @@ function openSettingsPane(pane) {
       h('label', { class: 'field' }, h('span', {}, t('defaultFolder')),
         h('div', { class: 'hrow' }, dirInput, h('button', { type: 'button', class: 'btn', onclick: async () => { const d = await api.chooseDir(draft.downloadDir); if (d) { draft.downloadDir = d; dirInput.value = d; } } }, icon('folder'), t('browse')))),
       check('perCategoryFolders', t('perCategory')), check('clipboard', t('clipboardWatch')), check('closeToTray', t('closeToTray')),
-      check('notify', t('notifyDone')), check('preventSleep', t('preventSleep')),
+      check('launchOnStartup', t('launchOnStartup')), check('notify', t('notifyDone')), check('preventSleep', t('preventSleep')),
     ];
   } else if (pane === 'connection') {
     const out = h('output', {}, num(draft.connections));
@@ -569,6 +679,8 @@ function openSettingsPane(pane) {
       h('label', { class: 'field' }, h('span', {}, t('connPerFile')),
         h('div', { class: 'range-row' }, h('input', { type: 'range', min: 1, max: 32, value: draft.connections, oninput: (e) => { draft.connections = Number(e.target.value); out.textContent = num(e.target.value); } }), out)),
       h('div', { class: 'two' }, numberField(t('maxActive'), 'maxActive', 1, 20), numberField(t('speedLimit'), 'speedLimitKB', 0, 1e7)),
+      h('label', { class: 'field' }, h('span', {}, t('proxyLabel')),
+        h('input', { value: draft.proxyUrl || '', placeholder: 'http://127.0.0.1:8080', oninput: (e) => { draft.proxyUrl = e.target.value; } })),
       check('insecureTLS', t('insecureTLS')),
     ];
   } else if (pane === 'browser') {
@@ -659,17 +771,29 @@ async function syncYtmBounds() {
 }
 function syncYtmPane() {
   const active = isWebFilter();
+  const libActive = S.filter === 'library';
+  const anaActive = S.filter === 'analytics';
+  const grabActive = S.filter === 'grabber';
+  const custom = active || libActive || anaActive || grabActive;
   $('#ytm-pane').hidden = !active;
-  $('#list-head').hidden = active;
-  $('#list').hidden = active;
-  if (active) {
+  $('#library-pane').hidden = !libActive;
+  $('#analytics-pane').hidden = !anaActive;
+  $('#grabber-pane').hidden = !grabActive;
+  $('#list-head').hidden = custom;
+  $('#list').hidden = custom;
+  if (custom) {
     $('#empty').hidden = true;
     $('#details').hidden = true;
+  }
+  if (active) {
     syncWebControls();
     requestAnimationFrame(() => syncYtmBounds());
   } else {
     api.ytmHide();
   }
+  if (libActive) renderLibrary();
+  if (anaActive) renderAnalytics();
+  if (grabActive) renderGrabber();
 }
 $('#ytm-back').onclick = () => api.ytmNav({ mode: S.filter, action: 'back' });
 $('#ytm-fwd').onclick = () => api.ytmNav({ mode: S.filter, action: 'forward' });
@@ -681,12 +805,123 @@ $('#ytm-dl').onclick = async () => {
     toast(t('ytmNeedTrack'));
     return;
   }
-  const r = await api.ytmDownload({ mode: S.filter, url, title: ytmCurrent.title, format: $('#ytm-format').value });
+  const format = $('#ytm-format').value;
+  if (/[?&]list=/i.test(url) && !/[?&]v=/i.test(url)) {
+    toast(t('listing'));
+    const pl = await api.ytmPlaylist({ url });
+    if (!pl.ok) { toast(pl.error || 'Error'); return; }
+    if (!pl.entries.length) { toast(t('noFiles')); return; }
+    if (!window.confirm(t('plAsk').replace('{n}', num(pl.entries.length)))) return;
+    const r = await api.ytmDownloadMany({ entries: pl.entries, format });
+    if (r.ok) toast(`${num(r.added)}${t('addedN')}`);
+    return;
+  }
+  const r = await api.ytmDownload({ mode: S.filter, url, title: ytmCurrent.title, format });
   if (r.ok) toast(t('ytmAdded'));
   else toast(r.error || 'Error');
 };
 new ResizeObserver(() => syncYtmBounds()).observe($('#ytm-host'));
 window.addEventListener('resize', () => syncYtmBounds());
+
+// ---------- Offline Media Library ----------
+function renderLibrary() {
+  const media = S.items.filter((d) => d.status === 'completed' && (d.category === 'video' || d.category === 'audio'));
+  const box = $('#lib-list');
+  if (!media.length) { box.replaceChildren(h('div', { class: 'bdix-empty' }, t('libEmpty'))); return; }
+  box.replaceChildren(...media.map((d) => {
+    const full = d.dir.replace(/\\/g, '/') + '/' + d.filename;
+    const src = 'file:///' + full.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+    return h('div', { class: 'bdix-row' },
+      h('span', { class: 'ficon cat-' + d.category }, icon(d.category)),
+      h('span', { class: 'name', title: d.filename }, d.filename),
+      h('span', { class: 'meta' }, fmtSize(d.size)),
+      h('button', {
+        type: 'button',
+        class: 'btn primary sm',
+        onclick: () => {
+          $('#lib-player-title').textContent = d.filename;
+          $('#lib-video').src = src;
+          $('#lib-player').hidden = false;
+        },
+      }, '▶'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => api.open(d.id, true) }, icon('folder')));
+  }));
+}
+$('#lib-player-close').onclick = () => {
+  const v = $('#lib-video');
+  v.pause(); v.removeAttribute('src'); v.load();
+  $('#lib-player').hidden = true;
+};
+
+// ---------- Analytics Dashboard ----------
+function renderAnalytics() {
+  const done = S.items.filter((d) => d.status === 'completed');
+  const totalBytes = S.items.reduce((s, d) => s + (d.downloaded || 0), 0);
+  const activeCount = S.items.filter((d) => ['downloading', 'connecting'].includes(d.status)).length;
+  const queuedCount = S.items.filter((d) => ['queued', 'later'].includes(d.status)).length;
+  const maxCat = Math.max(1, ...CATS.map((c) => S.items.filter((d) => d.category === c).reduce((s, d) => s + (d.downloaded || 0), 0)));
+
+  $('#analytics-body').replaceChildren(
+    h('div', { class: 'stat-grid' },
+      h('div', { class: 'stat-card' }, h('span', {}, t('statTotalData')), h('strong', {}, fmtSize(totalBytes))),
+      h('div', { class: 'stat-card' }, h('span', {}, t('statCompleted')), h('strong', {}, num(done.length))),
+      h('div', { class: 'stat-card' }, h('span', {}, t('statActive')), h('strong', {}, num(activeCount))),
+      h('div', { class: 'stat-card' }, h('span', {}, t('statQueued')), h('strong', {}, num(queuedCount))),
+    ),
+    h('h4', { style: 'margin:0 0 10px' }, t('statByCat')),
+    ...CATS.map((c) => {
+      const bytes = S.items.filter((d) => d.category === c).reduce((s, d) => s + (d.downloaded || 0), 0);
+      const w = Math.round((bytes / maxCat) * 100);
+      return h('div', { class: 'cat-bar-row' },
+        h('span', {}, t(c)),
+        h('div', { class: 'bar' }, h('i', { style: `width:${w}%` })),
+        h('span', { style: 'text-align:right;font-size:12.5px;color:var(--text-2)' }, fmtSize(bytes)));
+    }),
+  );
+}
+
+// ---------- Site Grabber ----------
+const grab = { files: [], loading: false, error: '' };
+function grabFiltered() {
+  const cat = $('#grab-cat').value;
+  return grab.files.filter((f) => cat === 'all' || f.category === cat);
+}
+function renderGrabber() {
+  const vis = grabFiltered();
+  $('#grab-dl-all').disabled = !vis.length;
+  const box = $('#grab-list');
+  if (grab.loading) { box.replaceChildren(h('div', { class: 'bdix-empty' }, t('listing'))); return; }
+  if (grab.error) { box.replaceChildren(h('div', { class: 'bdix-empty', style: 'color:var(--err)' }, grab.error)); return; }
+  if (!vis.length) { box.replaceChildren(h('div', { class: 'bdix-empty' }, t('grabEmpty'))); return; }
+  box.replaceChildren(...vis.slice(0, 400).map((f) => h('div', { class: 'bdix-row' },
+    h('span', { class: 'ficon cat-' + f.category }, icon(f.category)),
+    h('span', { class: 'name', title: f.url }, f.name),
+    h('button', {
+      type: 'button',
+      class: 'btn primary sm',
+      onclick: async () => {
+        const dir = await api.dirFor(f.name);
+        const r = await api.add({ url: f.url, filename: f.name, dir, start: true });
+        if (r.ok) toast(t('addedN').replace('টি ডাউনলোড যোগ হয়েছে', '') + '1' + t('addedN'));
+      },
+    }, '↓'))));
+}
+$('#grab-cat').addEventListener('change', renderGrabber);
+$('#grab-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  grab.loading = true; grab.error = ''; renderGrabber();
+  const r = await api.grabSite({ url: $('#grab-url').value.trim() });
+  grab.loading = false;
+  if (!r.ok) { grab.error = r.error || 'Error'; grab.files = []; }
+  else grab.files = r.files || [];
+  renderGrabber();
+});
+$('#grab-dl-all').onclick = async () => {
+  const vis = grabFiltered();
+  if (!vis.length) return;
+  const r = await api.addMany({ files: vis, dir: S.settings.downloadDir, keepFolders: false, start: true });
+  if (r.ok) toast(`${num(r.added)}${t('addedN')}`);
+};
 
 // ---------- boot ----------
 (async () => {
@@ -699,7 +934,17 @@ window.addEventListener('resize', () => syncYtmBounds());
   renderAll();
   api.onProgress((p) => {
     S.items = p.items;
-    if (!p.live) { S.totalSpeed = p.totalSpeed; S.active = p.active; }
+    if (!p.live) {
+      S.totalSpeed = p.totalSpeed; S.active = p.active;
+      for (const d of p.items) {
+        if (d.status === 'downloading') {
+          const arr = speedHistory.get(d.id) || [];
+          arr.push(d.speed || 0);
+          if (arr.length > 40) arr.shift();
+          speedHistory.set(d.id, arr);
+        }
+      }
+    }
     for (const id of [...S.selected]) if (!S.items.some((d) => d.id === id)) S.selected.delete(id);
     renderSidebar(); renderList(); renderDetails(); renderToolbar(); renderStatus();
   });

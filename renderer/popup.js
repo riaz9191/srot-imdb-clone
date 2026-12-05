@@ -40,7 +40,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = th;
 }
 
-const add = { probeSeq: 0, extra: {}, nameTouched: false, dirTouched: false, size: null, mime: null };
+const add = { probeSeq: 0, extra: {}, nameTouched: false, dirTouched: false, size: null, mime: null, dupConfirmed: false };
 let pendingOpen = null;
 let ready = false;
 
@@ -82,6 +82,7 @@ async function populate(o = {}) {
     dirTouched: false,
     size: null,
     mime: null,
+    dupConfirmed: false,
   });
   $('#add-err').hidden = true;
   $('#add-url').value = o.url || '';
@@ -102,7 +103,7 @@ async function submitAdd(start) {
   if (!form.reportValidity()) return;
   const errEl = $('#add-err');
   errEl.hidden = true;
-  const r = await api.add({
+  const payload = {
     url: $('#add-url').value.trim(),
     filename: $('#add-name').value.trim(),
     dir: $('#add-dir').value.trim(),
@@ -111,7 +112,17 @@ async function submitAdd(start) {
     size: add.size,
     mime: add.mime,
     ...add.extra,
-  });
+  };
+  if (!add.dupConfirmed) {
+    const dup = await api.findDuplicate(payload);
+    if (dup) {
+      add.dupConfirmed = true;
+      errEl.textContent = `${t('dupWarn')} (${dup.filename})`;
+      errEl.hidden = false;
+      return;
+    }
+  }
+  const r = await api.add(payload);
   if (r.ok) window.close();
   else {
     errEl.textContent = r.error || 'Error';

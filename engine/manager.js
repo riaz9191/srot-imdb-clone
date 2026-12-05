@@ -77,6 +77,29 @@ class Manager extends EventEmitter {
 
   get(id) { return this.items.find((d) => d.id === id); }
 
+  findDuplicate({ url, filename, dir } = {}) {
+    const targetName = filename ? sanitizeFilename(filename).toLowerCase() : '';
+    const byStatus = (a, b) => (b.status === 'completed' ? 1 : 0) - (a.status === 'completed' ? 1 : 0);
+    const matches = this.items.filter((d) =>
+      (url && d.url === url) ||
+      (targetName && dir && d.dir === dir && d.filename.toLowerCase() === targetName)
+    );
+    return matches.sort(byStatus)[0] || null;
+  }
+
+  refreshUrl(id, newUrl) {
+    if (!SUPPORTED.test(newUrl || '')) throw new Error('invalid url');
+    const d = this.get(id);
+    if (!d) throw new Error('not found');
+    if (this.tasks.has(id)) throw new Error('pause first');
+    d.url = newUrl;
+    d.error = null;
+    this.save();
+    this.resume(id);
+    this.emit('changed');
+    return d;
+  }
+
   setSpeedLimit(kbps) { this.limiter.set((Number(kbps) || 0) * 1024); }
 
   async probe(url, extra = {}) {

@@ -5,7 +5,7 @@ const MEDIA_EXT = /\.(mp4|webm|mkv|mov|m4v|mp3|m4a|aac|ogg|flac|wav|3gp)(\?|$)/i
 const MIN_MEDIA = 512 * 1024;
 
 async function getSettings() {
-  const s = await chrome.storage.local.get({ intercept: true, minSizeKB: 0 });
+  const s = await chrome.storage.local.get({ intercept: true, minSizeKB: 0, silent: false });
   return s;
 }
 
@@ -25,7 +25,8 @@ async function cookieHeader(url) {
 }
 
 async function sendToApp({ url, referrer, filename }) {
-  const body = { url, referrer, filename, cookies: await cookieHeader(url), userAgent: navigator.userAgent };
+  const { silent } = await getSettings();
+  const body = { url, referrer, filename, silent: !!silent, cookies: await cookieHeader(url), userAgent: navigator.userAgent };
   const r = await fetch(APP + '/add', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Srot': '1' }, body: JSON.stringify(body) });
   return r.ok;
 }

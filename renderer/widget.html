@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Srot Widget</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font: 12.5px/1.3 "Hind Siliguri", "Segoe UI", system-ui, sans-serif; color: #e5eeeb; user-select: none; }
+    .pill {
+      display: flex; align-items: center; gap: 9px; height: 48px; margin: 3px; padding: 0 10px;
+      border-radius: 14px; background: rgba(18, 26, 24, 0.94); border: 1px solid #2e3e3c;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .4); -webkit-app-region: drag;
+    }
+    .pill.over { border-color: #2bb39f; background: rgba(20, 52, 48, 0.96); }
+    img { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+    .info { flex: 1; min-width: 0; }
+    .speed { font-weight: 700; font-size: 13px; color: #3cc7b2; white-space: nowrap; }
+    .sub { font-size: 11px; color: #a3b3ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button {
+      -webkit-app-region: no-drag; border: 0; background: transparent; color: #a3b3ae;
+      width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-weight: 700; padding: 0;
+    }
+    button:hover { background: #233130; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="pill" id="pill">
+    <img src="../build/icon.png" alt="">
+    <div class="info">
+      <div class="speed" id="speed">—</div>
+      <div class="sub" id="sub">Drop URL here</div>
+    </div>
+    <button type="button" id="open" title="Open Srot">⤢</button>
+    <button type="button" id="close" title="Hide">×</button>
+  </div>
+  <script src="widget.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <html lang="bn">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' file: http: https:">
   <title>Srot — স্রোত</title>
   <link rel="stylesheet" href="../node_modules/@fontsource/hind-siliguri/400.css">
   <link rel="stylesheet" href="../node_modules/@fontsource/hind-siliguri/500.css">
@@ -50,6 +50,7 @@
       <div class="tools">
         <button class="tool primary" id="btn-add"><svg><use href="#i-plus"/></svg><span data-t="addUrl"></span></button>
         <button class="tool" id="btn-folder"><svg><use href="#i-folder"/></svg><span data-t="folderDl"></span></button>
+        <button class="tool" id="btn-bulk"><svg><use href="#i-link"/></svg><span data-t="bulkDl"></span></button>
         <span class="sep"></span>
         <button class="tool" id="btn-resume"><svg><use href="#i-play"/></svg><span data-t="resume"></span></button>
         <button class="tool" id="btn-pause"><svg><use href="#i-pause"/></svg><span data-t="pause"></span></button>
@@ -98,6 +99,31 @@
             </div>
           </div>
           <div class="ytm-host" id="ytm-host"></div>
+        </div>
+        <div class="bdix-pane" id="library-pane" hidden>
+          <div class="bdix-player" id="lib-player" hidden>
+            <div class="bdix-player-head">
+              <span id="lib-player-title"></span>
+              <button type="button" class="icon-btn" id="lib-player-close"><svg><use href="#i-x"/></svg></button>
+            </div>
+            <video id="lib-video" controls autoplay></video>
+          </div>
+          <div class="bdix-list" id="lib-list"></div>
+        </div>
+        <div class="bdix-pane" id="analytics-pane" hidden>
+          <div class="bdix-list" id="analytics-body" style="padding:18px"></div>
+        </div>
+        <div class="bdix-pane" id="grabber-pane" hidden>
+          <form class="bdix-bar" id="grab-form" autocomplete="off">
+            <div class="input-icon" style="flex:1"><svg><use href="#i-link"/></svg><input id="grab-url" type="url" required data-tp="grabUrlPh"></div>
+            <select id="grab-cat" class="ytm-format" style="height:36px">
+              <option value="all">All</option><option value="image">Images</option><option value="document">Documents</option>
+              <option value="video">Video</option><option value="audio">Audio</option><option value="compressed">Compressed</option>
+            </select>
+            <button type="submit" class="btn primary" id="grab-go" data-t="grabFind"></button>
+            <button type="button" class="btn" id="grab-dl-all" data-t="addSelected" disabled></button>
+          </form>
+          <div class="bdix-list" id="grab-list"></div>
         </div>
       </main>
     </div>
@@ -196,6 +222,52 @@
         <button type="button" class="btn primary" id="settings-save" data-t="save"></button>
       </div>
     </div>
+  </div>
+
+  <!-- Bulk URL modal -->
+  <div class="modal-back" id="bulk-modal" hidden>
+    <form class="modal" id="bulk-form" autocomplete="off">
+      <div class="modal-head">
+        <h3 data-t="bulkTitle"></h3>
+        <button type="button" class="icon-btn close" data-close><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <div class="hrow" style="justify-content:space-between;align-items:center">
+            <span data-t="urlLabel"></span>
+            <label class="btn sm" style="cursor:pointer"><span data-t="bulkFile"></span><input id="bulk-file" type="file" accept=".txt,text/plain" hidden></label>
+          </div>
+          <textarea id="bulk-urls" rows="7" required data-tp="bulkPh" style="width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--line-strong);background:var(--panel-2);resize:vertical;font:inherit"></textarea>
+        </label>
+        <label class="field"><span data-t="folder"></span>
+          <div class="hrow"><input id="bulk-dir" required><button type="button" class="btn" id="bulk-browse"><svg><use href="#i-folder"/></svg><span data-t="browse"></span></button></div>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" data-close data-t="cancel"></button>
+        <button type="button" class="btn" id="bulk-later" data-t="later"></button>
+        <button type="submit" class="btn primary" id="bulk-now"><svg><use href="#i-all"/></svg><span data-t="startNow"></span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Refresh URL dialog -->
+  <div class="modal-back" id="refresh-modal" hidden>
+    <form class="modal" id="refresh-form" autocomplete="off">
+      <div class="modal-head">
+        <h3 data-t="refreshTitle"></h3>
+        <button type="button" class="icon-btn close" data-close><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <label class="field"><span data-t="urlLabel"></span>
+          <div class="input-icon"><svg><use href="#i-link"/></svg><input id="refresh-url" type="url" required data-tp="urlPh"></div>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" data-close data-t="cancel"></button>
+        <button type="submit" class="btn primary" data-t="refreshApply"></button>
+      </div>
+    </form>
   </div>
 
   <div class="ctx" id="ctx" hidden></div>
