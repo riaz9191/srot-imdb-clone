@@ -88,7 +88,7 @@ const FILTERS = {
 };
 const CATS = ['video', 'audio', 'document', 'program', 'compressed', 'image', 'other'];
 const STATUS_ORDER = { downloading: 0, connecting: 1, queued: 2, later: 3, paused: 4, error: 5, completed: 6 };
-function matches(d, f) { return (f === 'ytm' || f === 'yt' || f === 'bdix') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
+function matches(d, f) { return (f === 'ytm' || f === 'yt' || f === 'movies' || f === 'bdix') ? false : f.startsWith('cat:') ? d.category === f.slice(4) : FILTERS[f](d); }
 function visibleItems() {
   const q = S.search.trim().toLowerCase();
   const list = S.items.filter((d) => matches(d, S.filter) && (!q || d.filename.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)));
@@ -119,6 +119,8 @@ function renderSidebar() {
       icon('audio'), h('span', {}, t('ytm'))),
     h('button', { class: 'side-item' + (S.filter === 'yt' ? ' on' : ''), onclick: () => { S.filter = 'yt'; renderAll(); } },
       icon('video'), h('span', {}, t('yt'))),
+    h('button', { class: 'side-item' + (S.filter === 'movies' ? ' on' : ''), onclick: () => { S.filter = 'movies'; renderAll(); } },
+      icon('video'), h('span', {}, t('movies'))),
     h('button', { class: 'side-item' + (S.filter === 'bdix' ? ' on' : ''), onclick: () => { S.filter = 'bdix'; renderAll(); } },
       icon('folder'), h('span', {}, t('bdix'))),
   );
@@ -373,7 +375,7 @@ document.addEventListener('drop', (e) => {
 // ---------- modals ----------
 function closeModals() {
   $$('.modal-back').forEach((m) => { m.hidden = true; });
-  if (S.filter === 'ytm' || S.filter === 'yt') syncYtmBounds();
+  if (isWebFilter()) syncYtmBounds();
 }
 $$('[data-close]').forEach((b) => { b.onclick = closeModals; });
 $$('.modal-back').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) closeModals(); }));
@@ -625,22 +627,68 @@ function toast(msg, actionLabel, fn) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
-// ---------- YouTube & YouTube Music ----------
+// ---------- YouTube, YouTube Music & Movies ----------
 const WEB_FORMATS = {
   ytm: [['m4a', 'M4A (Audio)'], ['mp3', 'MP3 (ffmpeg)'], ['opus', 'OPUS']],
   yt: [['mp4', 'MP4 (Best Video)'], ['mp4-720', 'MP4 (720p)'], ['m4a', 'M4A (Audio)'], ['mp3', 'MP3 (ffmpeg)']],
+  movies: [
+    ['https://watch.plex.tv/', 'Plex Free Movies & TV'],
+    ['https://archive.org/details/movies', 'Internet Archive Movies'],
+    ['https://www.youtube.com/@YouTubeMovies', 'YouTube Free Movies'],
+    ['https://pluto.tv/', 'Pluto TV'],
+  ],
 };
 let ytmCurrent = { mode: 'ytm', url: '', title: 'YouTube Music', canGoBack: false, canGoForward: false };
 let lastWebMode = null;
-const isWebFilter = () => S.filter === 'ytm' || S.filter === 'yt';
+const isWebFilter = () => S.filter === 'ytm' || S.filter === 'yt' || S.filter === 'movies';
 
 function updateYtmState(st) {
   if (!st) return;
   ytmCurrent = st;
-  $('#ytm-title').textContent = st.title || (st.mode === 'yt' ? 'YouTube' : 'YouTube Music');
+  $('#ytm-title').textContent = st.title || (st.mode === 'yt' ? 'YouTube' : st.mode === 'movies' ? t('movies') : 'YouTube Music');
   $('#ytm-title').title = st.url || '';
   $('#ytm-back').disabled = !st.canGoBack;
   $('#ytm-fwd').disabled = !st.canGoForward;
+  if (st.mode === 'movies' && st.url && document.activeElement !== $('#movies-url')) {
+    $('#movies-url').value = st.url;
+  }
+}
+function renderBookmarkChips(box, list, onOpen, onRemove) {
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((u) => {
+    let label = u;
+    try { label = new URL(u).host; } catch { /* keep */ }
+    return h('div', { class: 'bdix-chip', onclick: () => onOpen(u) },
+      h('span', { title: u }, label),
+      h('button', {
+        type: 'button',
+        class: 'x',
+        onclick: (e) => { e.stopPropagation(); onRemove(u); },
+      }, '×'));
+  }));
+}
+function renderMovieBookmarks() {
+  const show = S.filter === 'movies';
+  const list = show ? (S.settings.movieSites || []) : [];
+  renderBookmarkChips(
+    $('#movies-bookmarks'),
+    list,
+    (u) => goMovieUrl(u),
+    async (u) => {
+      const next = (S.settings.movieSites || []).filter((x) => x !== u);
+      const res = await api.saveSettings({ movieSites: next });
+      S.settings = { ...res.settings, platform: S.settings.platform };
+      renderMovieBookmarks();
+      requestAnimationFrame(() => syncYtmBounds());
+    }
+  );
+}
+function goMovieUrl(raw) {
+  let u = (raw || '').trim();
+  if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  $('#movies-url').value = u;
+  api.ytmNav({ mode: 'movies', action: 'go', url: u });
 }
 function syncWebControls() {
   const mode = isWebFilter() ? S.filter : 'ytm';
@@ -649,8 +697,27 @@ function syncWebControls() {
     const sel = $('#ytm-format');
     sel.replaceChildren(...WEB_FORMATS[mode].map(([v, label]) => h('option', { value: v }, label)));
   }
+  $('#ytm-dl').hidden = mode === 'movies';
+  $('#movies-bar').hidden = mode !== 'movies';
   $('#ytm-dl span').textContent = t(mode === 'yt' ? 'ytDownload' : 'ytmDownload');
+  renderMovieBookmarks();
 }
+$('#ytm-format').addEventListener('change', (e) => {
+  if (S.filter === 'movies') api.ytmNav({ mode: 'movies', action: 'go', url: e.target.value });
+});
+$('#movies-bar').addEventListener('submit', (e) => { e.preventDefault(); goMovieUrl($('#movies-url').value); });
+$('#movies-save').onclick = async () => {
+  let u = $('#movies-url').value.trim();
+  if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  const cur = S.settings.movieSites || [];
+  if (!cur.includes(u)) {
+    const res = await api.saveSettings({ movieSites: [...cur, u] });
+    S.settings = { ...res.settings, platform: S.settings.platform };
+    renderMovieBookmarks();
+    requestAnimationFrame(() => syncYtmBounds());
+  }
+};
 async function syncYtmBounds() {
   if (!isWebFilter() || $$('.modal-back').some((m) => !m.hidden)) return;
   const host = $('#ytm-host');
@@ -677,6 +744,7 @@ function syncYtmPane() {
     api.ytmHide();
   }
   if (bdixActive) renderBdix();
+  renderMiniPlayer();
 }
 $('#ytm-back').onclick = () => api.ytmNav({ mode: S.filter, action: 'back' });
 $('#ytm-fwd').onclick = () => api.ytmNav({ mode: S.filter, action: 'forward' });
@@ -700,26 +768,17 @@ const bdix = { url: '', history: [], dirs: [], files: [], seq: 0, loading: false
 const PLAYABLE_RE = /\.(mp4|webm|mkv|mov|m4v|mp3|m4a|ogg|aac|wav|flac)(\?|$)/i;
 
 function renderBdixBookmarks() {
-  const list = S.settings.bdixServers || [];
-  const box = $('#bdix-bookmarks');
-  box.hidden = !list.length;
-  box.replaceChildren(...list.map((u) => {
-    let label = u;
-    try { label = new URL(u).host; } catch { /* keep */ }
-    return h('div', { class: 'bdix-chip', onclick: () => loadBdix(u) },
-      h('span', { title: u }, label),
-      h('button', {
-        type: 'button',
-        class: 'x',
-        onclick: async (e) => {
-          e.stopPropagation();
-          const next = (S.settings.bdixServers || []).filter((x) => x !== u);
-          const res = await api.saveSettings({ bdixServers: next });
-          S.settings = { ...res.settings, platform: S.settings.platform };
-          renderBdixBookmarks();
-        },
-      }, '×'));
-  }));
+  renderBookmarkChips(
+    $('#bdix-bookmarks'),
+    S.settings.bdixServers || [],
+    (u) => loadBdix(u),
+    async (u) => {
+      const next = (S.settings.bdixServers || []).filter((x) => x !== u);
+      const res = await api.saveSettings({ bdixServers: next });
+      S.settings = { ...res.settings, platform: S.settings.platform };
+      renderBdixBookmarks();
+    }
+  );
 }
 
 function renderBdix() {
@@ -825,6 +884,27 @@ $('#bdix-player-close').onclick = () => {
   $('#bdix-player').hidden = true;
 };
 
+// ---------- Floating Mini Player ----------
+const mini = { mode: 'ytm', playing: false, hasMedia: false, title: '', dismissed: false };
+function renderMiniPlayer() {
+  const show = mini.hasMedia && !mini.dismissed && S.filter !== mini.mode;
+  const el = $('#mini-player');
+  el.hidden = !show;
+  if (!show) return;
+  $('#mini-title').textContent = (mini.title || 'YouTube Music').replace(/\s*-\s*YouTube(\s+Music)?$/i, '');
+  $('#mini-dot').classList.toggle('playing', !!mini.playing);
+  $('#mini-toggle').replaceChildren(icon(mini.playing ? 'pause' : 'play'));
+}
+$('#mini-open').onclick = () => { S.filter = mini.mode; renderAll(); };
+$('#mini-prev').onclick = () => api.ytmMediaCmd({ mode: mini.mode, cmd: 'prev' });
+$('#mini-toggle').onclick = () => api.ytmMediaCmd({ mode: mini.mode, cmd: 'toggle' });
+$('#mini-next').onclick = () => api.ytmMediaCmd({ mode: mini.mode, cmd: 'next' });
+$('#mini-close').onclick = () => {
+  if (mini.playing) api.ytmMediaCmd({ mode: mini.mode, cmd: 'toggle' });
+  mini.dismissed = true;
+  renderMiniPlayer();
+};
+
 // ---------- boot ----------
 (async () => {
   const init = await api.init();
@@ -844,6 +924,11 @@ $('#bdix-player-close').onclick = () => {
   api.onClipboardUrl(({ url }) => openAdd({ url, fromClipboard: true }));
   api.onUpdate((u) => { S.update = u; renderStatus(); });
   api.onYtmState((st) => updateYtmState(st));
+  api.onYtmMedia((m) => {
+    if (m.playing) mini.dismissed = false;
+    Object.assign(mini, m);
+    renderMiniPlayer();
+  });
 
   window.__demo = { openAdd, openFolder, openSettings, select, saveSettings, closeModals, setProbeCard, S };
 })();

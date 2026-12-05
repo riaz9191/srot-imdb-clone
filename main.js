@@ -17,6 +17,8 @@ if (DEMO) app.setPath('userData', path.join(app.getPath('temp'), 'srot-demo-' + 
 
 let win = null;
 const webViews = { ytm: null, yt: null };
+const mediaPlaying = { ytm: false, yt: false };
+let lastMediaMode = null;
 let activeWebMode = 'ytm';
 let tray = null;
 let manager = null;
@@ -44,6 +46,7 @@ const DEFAULT_SETTINGS = () => ({
   insecureTLS: false,
   port: 47149,
   bdixServers: [],
+  movieSites: [],
   schedule: { enabled: false, time: '02:00', stopTime: '', afterDone: 'none' },
 });
 let settings = DEFAULT_SETTINGS();
@@ -109,6 +112,7 @@ function send(channel, payload) {
 const WEB_MODES = {
   ytm: { url: 'https://music.youtube.com/', title: 'YouTube Music' },
   yt: { url: 'https://www.youtube.com/', title: 'YouTube' },
+  movies: { url: 'https://watch.plex.tv/', title: 'Movies & Series' },
 };
 
 function ytmState(mode = activeWebMode) {
@@ -133,7 +137,7 @@ function ensureWebView(mode = 'ytm') {
   if (existing && !existing.webContents.isDestroyed()) return existing;
   const view = new WebContentsView({
     webPreferences: {
-      partition: 'persist:ytm',
+      partition: m === 'movies' ? 'persist:movies' : 'persist:ytm',
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -141,12 +145,28 @@ function ensureWebView(mode = 'ytm') {
   });
   const wc = view.webContents;
   wc.userAgent = wc.userAgent.replace(/\sElectron\/\S+/g, '');
-  attachYtmAdblock(view);
-  wc.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  if (m !== 'movies') attachYtmAdblock(view);
+  wc.setWindowOpenHandler(({ url }) => {
+    if (m !== 'movies' && /^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   const pushState = () => { if (activeWebMode === m) send('ytm-state', ytmState(m)); };
+  const pushMedia = (playing) => {
+    mediaPlaying[m] = playing;
+    if (playing) lastMediaMode = m;
+    const target = playing ? m : (mediaPlaying.ytm ? 'ytm' : mediaPlaying.yt ? 'yt' : lastMediaMode || m);
+    const tView = webViews[target];
+    const title = tView && !tView.webContents.isDestroyed() ? tView.webContents.getTitle() : WEB_MODES[target].title;
+    send('ytm-media', { mode: target, playing: !!mediaPlaying[target], hasMedia: !!lastMediaMode, title });
+  };
   wc.on('did-navigate', pushState);
   wc.on('did-navigate-in-page', pushState);
-  wc.on('page-title-updated', pushState);
+  wc.on('page-title-updated', () => {
+    pushState();
+    if (mediaPlaying[m] || lastMediaMode === m) pushMedia(mediaPlaying[m]);
+  });
+  wc.on('media-started-playing', () => pushMedia(true));
+  wc.on('media-paused', () => pushMedia(false));
   wc.loadURL(WEB_MODES[m].url);
   webViews[m] = view;
   return view;
@@ -417,6 +437,7 @@ function registerIpc() {
   ipcMain.handle('ytm-nav', (_e, arg) => {
     const mode = typeof arg === 'object' && WEB_MODES[arg?.mode] ? arg.mode : activeWebMode;
     const action = typeof arg === 'object' ? arg?.action : arg;
+    const targetUrl = typeof arg === 'object' ? arg?.url : null;
     const view = webViews[mode];
     if (!view || view.webContents.isDestroyed()) return;
     const wc = view.webContents;
@@ -424,6 +445,7 @@ function registerIpc() {
     else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
     else if (action === 'reload') wc.reload();
     else if (action === 'home') wc.loadURL(WEB_MODES[mode].url);
+    else if (action === 'go' && /^https?:\/\//i.test(targetUrl || '')) wc.loadURL(targetUrl);
   });
   ipcMain.handle('ytm-download', (_e, { mode, url, title, format } = {}) => {
     try {
@@ -443,6 +465,29 @@ function registerIpc() {
     } catch (e) {
       return { ok: false, error: e.message };
     }
+  });
+  ipcMain.handle('ytm-media-cmd', async (_e, { mode, cmd } = {}) => {
+    const m = WEB_MODES[mode] ? mode : (lastMediaMode || activeWebMode);
+    const view = webViews[m];
+    if (!view || view.webContents.isDestroyed()) return false;
+    const wc = view.webContents;
+    await wc.executeJavaScript(`(() => {
+      const cmd = ${JSON.stringify(cmd)};
+      const v = document.querySelector('video');
+      if (cmd === 'toggle') {
+        const btn = document.querySelector('#play-pause-button, .ytp-play-button');
+        if (btn) btn.click();
+        else if (v) v.paused ? v.play() : v.pause();
+      } else if (cmd === 'next') {
+        document.querySelector('.next-button, .ytp-next-button')?.click();
+      } else if (cmd === 'prev') {
+        const prev = document.querySelector('.previous-button, .ytp-prev-button');
+        if (prev && !prev.disabled) prev.click();
+        else if (v && v.currentTime > 3) v.currentTime = 0;
+        else history.back();
+      }
+    })()`).catch(() => {});
+    return true;
   });
   ipcMain.handle('check-update', () => checkUpdate());
 }

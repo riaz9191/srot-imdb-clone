@@ -68,11 +68,11 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 [hidden] { display: none !important; }
 input, select { user-select: text; }
 
-.app { display: grid; grid-template-rows: auto 1fr auto auto; height: 100vh; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; height: 100vh; width: 100%; overflow: hidden; }
 
 /* ---------- toolbar ---------- */
 .toolbar {
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: 10px; min-width: 0;
   padding: 10px 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -112,13 +112,13 @@ input, select { user-select: text; }
 .icon-btn:hover { color: var(--text); border-color: var(--line-strong); }
 
 /* ---------- layout ---------- */
-.body { display: grid; grid-template-columns: 220px 1fr; min-height: 0; }
-.sidebar { background: var(--panel-2); border-right: 1px solid var(--line); padding: 12px 10px; overflow: auto; }
-.side-title { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 12px 10px 6px; letter-spacing: .3px; }
+.body { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-width: 0; min-height: 0; }
+.sidebar { background: var(--panel-2); border-right: 1px solid var(--line); padding: 10px; overflow: auto; }
+.side-title { font-size: 11.5px; font-weight: 600; color: var(--text-3); padding: 9px 10px 4px; letter-spacing: .3px; }
 .side-title:first-child { padding-top: 2px; }
 .side-item {
   display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
   color: var(--text-2); text-align: left;
 }
 .side-item:hover { background: var(--panel); color: var(--text); }
@@ -311,13 +311,16 @@ input, select { user-select: text; }
 .folder-status.err { color: var(--err); }
 
 /* ---------- YouTube Music ---------- */
-.ytm-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg); }
-.ytm-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.ytm-pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--bg); }
+.ytm-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-width: 0; background: var(--panel); border-bottom: 1px solid var(--line); }
 .ytm-nav { display: flex; align-items: center; gap: 4px; }
 .ytm-nav .icon-btn { width: 32px; height: 32px; font-size: 15px; font-weight: 600; }
 .ytm-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--text-2); padding: 0 6px; }
 .ytm-actions { display: flex; align-items: center; gap: 8px; }
 .ytm-format { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); outline: none; }
+.movies-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.movies-bar .input-icon input { height: 32px; padding: 0 10px 0 34px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); width: 100%; outline: none; font-size: 13px; }
+.movies-bar .input-icon svg { top: 7px; }
 .ytm-host { flex: 1; min-height: 0; position: relative; background: #030303; }
 
 /* ---------- BDIX Media Browser ---------- */
@@ -343,6 +346,26 @@ input, select { user-select: text; }
 .bdix-row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .bdix-row .meta { font-size: 12.5px; color: var(--text-3); min-width: 72px; text-align: right; }
 .bdix-empty { padding: 36px 16px; text-align: center; color: var(--text-2); }
+
+/* ---------- Floating Mini Player ---------- */
+.mini-player {
+  position: fixed; right: 16px; bottom: 42px; z-index: 25;
+  display: flex; align-items: center; gap: 10px;
+  max-width: 360px; padding: 8px 10px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow); animation: pop .16s ease-out;
+}
+.mini-info {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  border: 0; background: transparent; padding: 2px 4px; cursor: pointer; text-align: left;
+}
+.mini-info:hover .mini-title { color: var(--brand-strong); }
+.mini-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.mini-dot.playing { background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.mini-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
+.mini-controls { display: flex; align-items: center; gap: 3px; flex: none; }
+.mini-controls .icon-btn { width: 30px; height: 30px; font-size: 13px; }
+.mini-controls .icon-btn.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 .folder-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .folder-filter { flex: 1; width: auto; }
 .folder-list { flex: 1; min-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }

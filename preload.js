@@ -26,10 +26,12 @@ contextBridge.exposeInMainWorld('srot', {
   ytmHide: () => ipcRenderer.invoke('ytm-hide'),
   ytmNav: (action) => ipcRenderer.invoke('ytm-nav', action),
   ytmDownload: (o) => ipcRenderer.invoke('ytm-download', o),
+  ytmMediaCmd: (o) => ipcRenderer.invoke('ytm-media-cmd', o),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   onProgress: on('progress'),
   onOpenAdd: on('open-add'),
   onClipboardUrl: on('clipboard-url'),
   onUpdate: on('update-available'),
   onYtmState: on('ytm-state'),
+  onYtmMedia: on('ytm-media'),
 });

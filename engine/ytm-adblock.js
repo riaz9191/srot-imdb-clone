@@ -6,11 +6,26 @@ const AD_URL_RE = new RegExp([
   '://[^/]*googleadservices\\.com/',
   '://[^/]*google-analytics\\.com/',
   '://[^/]*googletagmanager\\.com/',
+  '://[^/]*popads\\.net/',
+  '://[^/]*popcash\\.net/',
+  '://[^/]*adsterra',
+  '://[^/]*propellerads',
+  '://[^/]*exoclick',
+  '://[^/]*mgid\\.com/',
+  '://[^/]*taboola\\.com/',
+  '://[^/]*outbrain\\.com/',
   'youtube\\.com/pagead/',
   'youtube\\.com/ptracking',
   'youtube\\.com/api/stats/ads',
   'youtube\\.com/get_midroll_info',
 ].join('|'), 'i');
+
+const EMPTY_DATA = {
+  script: 'data:application/javascript,',
+  stylesheet: 'data:text/css,',
+  image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  subFrame: 'data:text/html,',
+};
 
 const PLAYER_ADBLOCK_SCRIPT = `(() => {
   if (window.__srotYtmAdblock) return;
@@ -72,11 +87,20 @@ function attachYtmAdblock(view) {
   if (!hookedSessions.has(ses)) {
     hookedSessions.add(ses);
     ses.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
-      callback({ cancel: AD_URL_RE.test(details.url) });
+      if (!AD_URL_RE.test(details.url)) return callback({});
+      const ref = details.referrer || '';
+      if (/youtube\.com/i.test(ref) || /youtube\.com/i.test(details.url)) {
+        return callback({ cancel: true });
+      }
+      // Redirect non-YouTube ad/tracker requests to empty data URLs so anti-adblock scripts do not see ERR_BLOCKED_BY_CLIENT.
+      callback({ redirectURL: EMPTY_DATA[details.resourceType] || 'data:text/plain,' });
     });
   }
   const inject = () => {
-    if (!wc.isDestroyed()) wc.executeJavaScript(PLAYER_ADBLOCK_SCRIPT).catch(() => {});
+    if (wc.isDestroyed()) return;
+    if (/^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be)\//i.test(wc.getURL())) {
+      wc.executeJavaScript(PLAYER_ADBLOCK_SCRIPT).catch(() => {});
+    }
   };
   wc.on('dom-ready', inject);
   wc.on('did-navigate-in-page', inject);

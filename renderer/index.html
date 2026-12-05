@@ -97,6 +97,12 @@
               <button type="button" class="btn primary" id="ytm-dl"><svg><use href="#i-all"/></svg><span data-t="ytmDownload"></span></button>
             </div>
           </div>
+          <form class="movies-bar" id="movies-bar" autocomplete="off" hidden>
+            <div class="input-icon" style="flex:1"><svg><use href="#i-link"/></svg><input id="movies-url" type="text" placeholder="https://…"></div>
+            <button type="submit" class="btn primary sm" id="movies-go" data-t="bdixOpen"></button>
+            <button type="button" class="btn sm" id="movies-save" data-t="bdixSave"></button>
+          </form>
+          <div class="bdix-bookmarks" id="movies-bookmarks" hidden></div>
           <div class="ytm-host" id="ytm-host"></div>
         </div>
         <div class="bdix-pane" id="bdix-pane" hidden>
@@ -126,6 +132,19 @@
     <section class="details" id="details" hidden></section>
 
     <footer class="statusbar" id="statusbar"></footer>
+  </div>
+
+  <div class="mini-player" id="mini-player" hidden>
+    <button type="button" class="mini-info" id="mini-open" title="Open player">
+      <span class="mini-dot" id="mini-dot"></span>
+      <span class="mini-title" id="mini-title">YouTube Music</span>
+    </button>
+    <div class="mini-controls">
+      <button type="button" class="icon-btn" id="mini-prev" title="Previous">⏮</button>
+      <button type="button" class="icon-btn primary" id="mini-toggle" title="Play / Pause"><svg><use href="#i-pause"/></svg></button>
+      <button type="button" class="icon-btn" id="mini-next" title="Next">⏭</button>
+      <button type="button" class="icon-btn" id="mini-close" title="Close"><svg><use href="#i-x"/></svg></button>
+    </div>
   </div>
 
   <!-- Add URL dialog -->
